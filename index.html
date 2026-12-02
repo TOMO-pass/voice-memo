@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="音声メモ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<title>音声メモ</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --text: #1d1d1f;
+    --sub: #6e6e73;
+    --line: #d2d2d7;
+    --accent: #0a84ff;
+    --rec: #ff3b30;
+    --ok: #34c759;
+    --ng: #ff3b30;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+    font-size: 17px;
+    line-height: 1.5;
+    padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+    max-width: 640px;
+    margin: 0 auto;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 { font-size: 22px; margin: 16px 0 8px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+
+  /* 状態表示 */
+  .status {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .status dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  .status dt { color: var(--sub); font-size: 14px; }
+  .status dd { margin: 0; font-size: 15px; word-break: break-all; }
+  .status dd.ua { font-size: 12px; color: var(--sub); }
+  .yes { color: var(--ok); font-weight: bold; }
+  .no { color: var(--ng); font-weight: bold; }
+  .err { color: var(--ng); font-weight: bold; }
+
+  .notice {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fff3f2;
+    border: 1px solid #ffc9c5;
+    color: #a1170d;
+    font-size: 15px;
+    display: none;
+    white-space: pre-line;
+  }
+  .notice.show { display: block; }
+
+  /* マイク */
+  .mic-area { text-align: center; padding: 24px 0 8px; }
+  .mic {
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 20px;
+    font-weight: bold;
+    box-shadow: 0 6px 18px rgba(0,0,0,.18);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .mic svg { width: 52px; height: 52px; display: block; margin: 0 auto 4px; fill: #fff; }
+  .mic.recording { background: var(--rec); animation: pulse 1.2s infinite; }
+  .mic:disabled { background: #b0b0b5; box-shadow: none; cursor: not-allowed; animation: none; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255,59,48,.5); }
+    70% { box-shadow: 0 0 0 22px rgba(255,59,48,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); }
+  }
+  .interim {
+    min-height: 3em;
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    background: var(--card);
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    font-size: 20px;
+    text-align: left;
+    word-break: break-all;
+  }
+  .interim:empty::before { content: "（ここに認識中の文字が表示されます）"; color: var(--sub); font-size: 15px; }
+  .hint { color: var(--sub); font-size: 14px; margin-top: 8px; }
+
+  /* タブ */
+  .tabs { display: flex; gap: 6px; margin: 24px 0 12px; }
+  .tab {
+    flex: 1;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    border-radius: 10px;
+    font-size: 16px;
+    color: var(--text);
+    padding: 0 4px;
+  }
+  .tab.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+  /* メモ一覧 */
+  .list { list-style: none; margin: 0; padding: 0; }
+  .memo {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .memo .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; color: #fff; }
+  .badge.diary { background: #ff9500; }
+  .badge.idea { background: #5856d6; }
+  .badge.none { background: #8e8e93; }
+  .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
+  .memo .raw { font-size: 13px; color: var(--sub); word-break: break-all; }
+  .memo .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .memo select, .memo button {
+    min-height: 44px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+    padding: 0 12px;
+  }
+  .memo select { flex: 1; }
+  .memo button.del { color: var(--ng); border-color: #ffc9c5; background: #fff3f2; }
+  .empty { text-align: center; color: var(--sub); padding: 24px 0; }
+</style>
+</head>
+<body>
+
+<h1>音声メモ（検証版）</h1>
+
+<!-- 上部：状態表示 -->
+<section class="status" aria-label="動作確認用の状態表示">
+  <h2>動作確認</h2>
+  <dl>
+    <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
+    <dt>現在の状態</dt><dd id="stState">待機中</dd>
+    <dt>直近のエラー</dt><dd id="stError">なし</dd>
+    <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
+    <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
+    <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
+  </dl>
+  <div id="notice" class="notice" role="alert"></div>
+</section>
+
+<!-- 中央：マイク -->
+<section class="mic-area">
+  <button id="micBtn" class="mic" type="button" aria-label="音声認識の開始/停止">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+    <span id="micLabel">タップで開始</span>
+  </button>
+  <div id="interim" class="interim" aria-live="polite"></div>
+  <div class="hint">先頭に「日記」「アイデア」と言うと自動で分類されます</div>
+</section>
+
+<!-- 下部：メモ一覧 -->
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-filter="all" type="button">すべて</button>
+  <button class="tab" data-filter="日記" type="button">日記</button>
+  <button class="tab" data-filter="アイデア" type="button">アイデア</button>
+  <button class="tab" data-filter="未分類" type="button">未分類</button>
+</nav>
+<ul id="list" class="list"></ul>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'voiceMemos';
+  var TYPES = ['日記', 'アイデア', '未分類'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var micBtn = $('micBtn');
+  var micLabel = $('micLabel');
+  var interimEl = $('interim');
+  var noticeEl = $('notice');
+  var listEl = $('list');
+
+  var currentFilter = 'all';
+  var recognition = null;
+  var isRecording = false;
+  var finalText = '';
+  var lastInterim = '';
+
+  // ---------- 状態表示 ----------
+  function setState(text) { $('stState').textContent = text; }
+
+  function setError(name) {
+    var el = $('stError');
+    if (!name) { el.textContent = 'なし'; el.className = ''; return; }
+    el.textContent = name;
+    el.className = 'err';
+  }
+
+  function showNotice(msg) {
+    if (msg) { noticeEl.textContent = msg; noticeEl.classList.add('show'); }
+    else { noticeEl.textContent = ''; noticeEl.classList.remove('show'); }
+  }
+
+  function isStandalone() {
+    var iosStandalone = window.navigator.standalone === true;
+    var mq = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    return iosStandalone || mq;
+  }
+
+  function errorHelp(name) {
+    var common = '\n\n【確認してください】\n' +
+      '・マイクの許可：設定 > Safari > マイク を「確認」または「許可」に\n' +
+      '・音声認識の許可：設定 > プライバシーとセキュリティ > 音声認識 でSafariを許可\n' +
+      '・Siri設定：設定 > Siri で「Siri」または音声入力（設定 > 一般 > キーボード > 音声入力）をオンに';
+    switch (name) {
+      case 'not-allowed':
+        return 'マイクまたは音声認識の使用が許可されていません。ページを再読み込みし、許可ダイアログで「許可」を選んでください。' + common;
+      case 'service-not-allowed':
+        return '音声認識サービスが使えない状態です。Siri／音声入力がオフになっているか、ホーム画面から起動した場合は対応していない可能性があります（Safariで直接開いて試してください）。' + common;
+      case 'no-speech':
+        return '音声が検出されませんでした。マイクに近づいて、もう一度話してください。';
+      case 'audio-capture':
+        return 'マイクが見つからないか、使用できません。他のアプリがマイクを使っていないか確認してください。' + common;
+      case 'network':
+        return '音声認識の通信でエラーが発生しました。ネットワーク接続を確認してください（音声認識はOS側のサービスを使います）。';
+      case 'aborted':
+        return '音声認識が中断されました。';
+      case 'language-not-supported':
+        return '日本語（ja-JP）の音声認識に対応していません。';
+      default:
+        return '音声認識でエラーが発生しました（' + name + '）。' + common;
+    }
+  }
+
+  // ---------- 分類 ----------
+  function classify(raw) {
+    var text = String(raw || '').replace(/^[\s　]+/, '');
+    var type = '未分類';
+    var m = text.match(/^(日記|アイディア|アイデア)/);
+    if (m) {
+      type = (m[1] === '日記') ? '日記' : 'アイデア';
+      text = text.slice(m[1].length).replace(/^[、。,.，．\s　]+/, '');
+    }
+    return { type: type, body: text.trim() };
+  }
+
+  // ---------- 保存 ----------
+  function loadMemos() {
+    try {
+      var data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(data) ? data : [];
+    } catch (e) { return []; }
+  }
+
+  function saveMemos(memos) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memos)); }
+    catch (e) { showNotice('保存に失敗しました：' + e.message); }
+  }
+
+  function nowJST() {
+    return new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', hour12: false });
+  }
+
+  function addMemo(raw) {
+    var c = classify(raw);
+    var memo = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      type: c.type,
+      body: c.body,
+      raw: raw,
+      createdAt: nowJST(),
+      createdAtMs: Date.now()
+    };
+    var memos = loadMemos();
+    memos.push(memo);
+    saveMemos(memos);
+    render();
+  }
+
+  // ---------- 一覧 ----------
+  function badgeClass(type) {
+    return type === '日記' ? 'diary' : (type === 'アイデア' ? 'idea' : 'none');
+  }
+
+  function render() {
+    var memos = loadMemos().slice().sort(function (a, b) {
+      return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    });
+    if (currentFilter !== 'all') {
+      memos = memos.filter(function (m) { return m.type === currentFilter; });
+    }
+    listEl.innerHTML = '';
+    if (memos.length === 0) {
+      var li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'メモはまだありません';
+      listEl.appendChild(li);
+      return;
+    }
+    memos.forEach(function (m) {
+      var li = document.createElement('li');
+      li.className = 'memo';
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var badge = document.createElement('span');
+      badge.className = 'badge ' + badgeClass(m.type);
+      badge.textContent = m.type;
+      var time = document.createElement('span');
+      time.textContent = m.createdAt;
+      meta.appendChild(badge);
+      meta.appendChild(time);
+
+      var body = document.createElement('div');
+      body.className = 'body';
+      body.textContent = m.body || '（本文なし）';
+
+      var raw = document.createElement('div');
+      raw.className = 'raw';
+      raw.textContent = '元の認識結果：' + m.raw;
+
+      var actions = document.createElement('div');
+      actions.className = 'actions';
+      var sel = document.createElement('select');
+      sel.setAttribute('aria-label', '種類を変更');
+      TYPES.forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t; o.textContent = t;
+        if (t === m.type) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () { changeType(m.id, sel.value); });
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '削除';
+      del.addEventListener('click', function () { deleteMemo(m.id); });
+
+      actions.appendChild(sel);
+      actions.appendChild(del);
+
+      li.appendChild(meta);
+      li.appendChild(body);
+      li.appendChild(raw);
+      li.appendChild(actions);
+      listEl.appendChild(li);
+    });
+  }
+
+  function changeType(id, type) {
+    var memos = loadMemos();
+    memos.forEach(function (m) { if (m.id === id) m.type = type; });
+    saveMemos(memos);
+    render();
+  }
+
+  function deleteMemo(id) {
+    if (!window.confirm('このメモを削除しますか？')) return;
+    saveMemos(loadMemos().filter(function (m) { return m.id !== id; }));
+    render();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (btn) {
+    btn.addEventListener('click', function () {
+      currentFilter = btn.getAttribute('data-filter');
+      Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      render();
+    });
+  });
+
+  // ---------- 音声認識 ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  $('stUA').textContent = navigator.userAgent;
+  $('stStandalone').innerHTML = isStandalone()
+    ? '<span class="yes">はい</span>'
+    : '<span class="no">いいえ</span>（ブラウザで表示中）';
+
+  if (!SR) {
+    $('stSupport').innerHTML = '<span class="no">いいえ</span>';
+    micBtn.disabled = true;
+    micLabel.textContent = '使用不可';
+    showNotice('このブラウザは音声認識に対応していません');
+  } else {
+    $('stSupport').innerHTML = '<span class="yes">はい</span>';
+  }
+
+  function setRecordingUI(on) {
+    isRecording = on;
+    micBtn.classList.toggle('recording', on);
+    micLabel.textContent = on ? 'タップで停止' : 'タップで開始';
+  }
+
+  function createRecognition() {
+    var r = new SR();
+    r.lang = 'ja-JP';
+    r.continuous = false;
+    r.interimResults = true;
+
+    r.onstart = function () {
+      setState('認識中');
+      setRecordingUI(true);
+    };
+
+    r.onresult = function (e) {
+      var interim = '';
+      var fin = '';
+      for (var i = 0; i < e.results.length; i++) {
+        var t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin += t; else interim += t;
+      }
+      finalText = fin;
+      lastInterim = interim;
+      interimEl.textContent = fin + interim;
+    };
+
+    r.onerror = function (e) {
+      var name = e.error || 'unknown';
+      setError(name);
+      showNotice(errorHelp(name));
+    };
+
+    r.onend = function () {
+      setState('終了');
+      setRecordingUI(false);
+      // iOSでは isFinal が来ないまま終わることがあるため、途中結果も確定扱いにする
+      var raw = (finalText || lastInterim || '').trim();
+      if (raw) {
+        $('stRaw').textContent = raw;
+        addMemo(raw);
+      }
+      finalText = '';
+      lastInterim = '';
+    };
+
+    return r;
+  }
+
+  // 必ずユーザーのタップから start() を呼ぶ
+  micBtn.addEventListener('click', function () {
+    if (!SR) return;
+    if (isRecording && recognition) {
+      try { recognition.stop(); } catch (e) {}
+      return;
+    }
+    setError(null);
+    showNotice('');
+    interimEl.textContent = '';
+    finalText = '';
+    lastInterim = '';
+    recognition = createRecognition();
+    try {
+      recognition.start();
+    } catch (e) {
+      setError(e.name || 'start-failed');
+      showNotice('音声認識を開始できませんでした：' + (e.message || e.name));
+      setState('終了');
+      setRecordingUI(false);
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
