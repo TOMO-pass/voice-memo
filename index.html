@@ -20,6 +20,8 @@
     --rec: #ff3b30;
     --ok: #34c759;
     --ng: #ff3b30;
+    --diary: #ff9500;
+    --idea: #5856d6;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -35,25 +37,33 @@
     -webkit-text-size-adjust: 100%;
   }
   h1 { font-size: 22px; margin: 16px 0 8px; }
-  h2 { font-size: 18px; margin: 0 0 8px; }
 
-  /* 状態表示 */
-  .status {
+  /* 動作確認パネル */
+  details.status {
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
-    padding: 12px 14px;
+    padding: 10px 14px;
   }
-  .status dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
+  details.status summary {
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+  }
+  .status dl { margin: 8px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
   .status dt { color: var(--sub); font-size: 14px; }
   .status dd { margin: 0; font-size: 15px; word-break: break-all; }
   .status dd.ua { font-size: 12px; color: var(--sub); }
   .yes { color: var(--ok); font-weight: bold; }
   .no { color: var(--ng); font-weight: bold; }
   .err { color: var(--ng); font-weight: bold; }
+  .recing { color: var(--rec); font-weight: bold; }
 
   .notice {
-    margin-top: 10px;
+    margin-top: 12px;
     padding: 10px 12px;
     border-radius: 10px;
     background: #fff3f2;
@@ -64,46 +74,71 @@
     white-space: pre-line;
   }
   .notice.show { display: block; }
+  .notice.info { background: #eef6ff; border-color: #b9d8ff; color: #0b4a8f; }
 
-  /* マイク */
-  .mic-area { text-align: center; padding: 24px 0 8px; }
-  .mic {
-    width: 140px; height: 140px;
-    border-radius: 50%;
+  .draft {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fffbe6;
+    border: 1px solid #ffe08a;
+    display: none;
+  }
+  .draft.show { display: block; }
+  .draft p { margin: 0 0 6px; font-weight: bold; }
+  .draft .draft-text { font-size: 15px; color: var(--sub); word-break: break-all; margin-bottom: 10px; }
+  .draft .row { display: flex; gap: 8px; }
+  .draft button {
+    flex: 1; min-height: 44px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  .draft button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* 録音ボタン */
+  .rec-area { padding: 20px 0 4px; }
+  .rec-row { display: flex; gap: 12px; }
+  .rec-btn {
+    flex: 1;
+    min-height: 120px;
     border: none;
-    background: var(--accent);
+    border-radius: 20px;
     color: #fff;
-    font-size: 20px;
+    font-size: 26px;
     font-weight: bold;
-    box-shadow: 0 6px 18px rgba(0,0,0,.18);
+    box-shadow: 0 6px 18px rgba(0,0,0,.15);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  .mic svg { width: 52px; height: 52px; display: block; margin: 0 auto 4px; fill: #fff; }
-  .mic.recording { background: var(--rec); animation: pulse 1.2s infinite; }
-  .mic:disabled { background: #b0b0b5; box-shadow: none; cursor: not-allowed; animation: none; }
+  .rec-btn small { display: block; font-size: 14px; font-weight: normal; opacity: .9; margin-top: 4px; }
+  .rec-btn.diary { background: var(--diary); }
+  .rec-btn.idea { background: var(--idea); }
+  .rec-btn.recording { background: var(--rec); animation: pulse 1.2s infinite; }
+  .rec-btn:disabled { background: #c7c7cc; box-shadow: none; cursor: not-allowed; animation: none; }
+  .kw-btn {
+    display: block;
+    margin: 12px auto 0;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    font-size: 16px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .kw-btn.recording { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: bold; }
+  .kw-btn:disabled { color: #aeaeb2; cursor: not-allowed; }
   @keyframes pulse {
     0% { box-shadow: 0 0 0 0 rgba(255,59,48,.5); }
-    70% { box-shadow: 0 0 0 22px rgba(255,59,48,0); }
+    70% { box-shadow: 0 0 0 16px rgba(255,59,48,0); }
     100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); }
   }
-  .interim {
-    min-height: 3em;
-    margin: 14px 0 0;
-    padding: 10px 12px;
-    background: var(--card);
-    border: 1px dashed var(--line);
-    border-radius: 10px;
-    font-size: 20px;
-    text-align: left;
-    word-break: break-all;
-  }
-  .interim:empty::before { content: "（ここに認識中の文字が表示されます）"; color: var(--sub); font-size: 15px; }
-  .hint { color: var(--sub); font-size: 14px; margin-top: 8px; }
+  .hint { color: var(--sub); font-size: 14px; margin-top: 8px; text-align: center; }
 
   /* タブ */
-  .tabs { display: flex; gap: 6px; margin: 24px 0 12px; }
+  .tabs { display: flex; gap: 6px; margin: 20px 0 12px; }
   .tab {
     flex: 1;
     min-height: 44px;
@@ -127,8 +162,8 @@
   }
   .memo .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; color: #fff; }
-  .badge.diary { background: #ff9500; }
-  .badge.idea { background: #5856d6; }
+  .badge.diary { background: var(--diary); }
+  .badge.idea { background: var(--idea); }
   .badge.none { background: #8e8e93; }
   .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
   .memo .raw { font-size: 13px; color: var(--sub); word-break: break-all; }
@@ -145,37 +180,67 @@
   .memo select { flex: 1; }
   .memo button.del { color: var(--ng); border-color: #ffc9c5; background: #fff3f2; }
   .empty { text-align: center; color: var(--sub); padding: 24px 0; }
+
+  /* 録音中カード */
+  .memo.live { border: 2px solid var(--rec); }
+  .live-dot { color: var(--rec); font-weight: bold; }
+  .live-dot::before { content: "●"; margin-right: 4px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .memo.live .body { min-height: 1.5em; }
+  .memo.live .interim-text { color: #aeaeb2; }
+  .memo.live .placeholder { color: var(--sub); font-size: 15px; }
 </style>
 </head>
 <body>
 
 <h1>音声メモ（検証版）</h1>
 
-<!-- 上部：状態表示 -->
-<section class="status" aria-label="動作確認用の状態表示">
-  <h2>動作確認</h2>
+<!-- 動作確認パネル -->
+<details class="status" open>
+  <summary>動作確認</summary>
   <dl>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
-    <dt>現在の状態</dt><dd id="stState">待機中</dd>
+    <dt>録音の状態</dt><dd id="stRec">待機中</dd>
+    <dt>認識エンジン</dt><dd id="stState">待機中</dd>
+    <dt>保存先の種類</dt><dd id="stMode">-</dd>
+    <dt>自動再開の回数</dt><dd id="stRestart">0</dd>
+    <dt>最後の終了理由</dt><dd id="stEndReason">-</dd>
     <dt>直近のエラー</dt><dd id="stError">なし</dd>
     <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
     <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
-  <div id="notice" class="notice" role="alert"></div>
-</section>
+</details>
 
-<!-- 中央：マイク -->
-<section class="mic-area">
-  <button id="micBtn" class="mic" type="button" aria-label="音声認識の開始/停止">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-    <span id="micLabel">タップで開始</span>
+<div id="notice" class="notice" role="alert"></div>
+
+<!-- 前回の下書き -->
+<div id="draftBox" class="draft" role="alert">
+  <p>前回の録音が途中で終わっています</p>
+  <div id="draftText" class="draft-text"></div>
+  <div class="row">
+    <button id="draftSave" class="primary" type="button">保存する</button>
+    <button id="draftDiscard" type="button">破棄する</button>
+  </div>
+</div>
+
+<!-- 録音ボタン -->
+<section class="rec-area">
+  <div class="rec-row">
+    <button id="btnDiary" class="rec-btn diary" type="button" data-mode="日記">
+      <span class="label">日記</span><small class="sub">タップで録音</small>
+    </button>
+    <button id="btnIdea" class="rec-btn idea" type="button" data-mode="アイデア">
+      <span class="label">アイデア</span><small class="sub">タップで録音</small>
+    </button>
+  </div>
+  <button id="btnKeyword" class="kw-btn" type="button" data-mode="合言葉">
+    <span class="label">合言葉で録音</span>
   </button>
-  <div id="interim" class="interim" aria-live="polite"></div>
-  <div class="hint">先頭に「日記」「アイデア」と言うと自動で分類されます</div>
+  <div class="hint">「録音終わり」と言うか、もう一度ボタンを押すと保存します</div>
 </section>
 
-<!-- 下部：メモ一覧 -->
+<!-- メモ一覧 -->
 <nav class="tabs" role="tablist">
   <button class="tab active" data-filter="all" type="button">すべて</button>
   <button class="tab" data-filter="日記" type="button">日記</button>
@@ -185,27 +250,91 @@
 <ul id="list" class="list"></ul>
 
 <script>
+/* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
+var TYPES = ['日記', 'アイデア', '未分類'];
+var END_WORDS = ['録音終わり', '録音終了'];
+
+// 確定した文字をスペースを入れずにつなぐ
+function joinTexts(list) {
+  return list.join('');
+}
+
+// 先頭の合言葉で分類する
+function classify(raw) {
+  var text = String(raw || '').replace(/^[\s　]+/, '');
+  var type = '未分類';
+  var m = text.match(/^(日記|アイディア|アイデア)/);
+  if (m) {
+    type = (m[1] === '日記') ? '日記' : 'アイデア';
+    text = text.slice(m[1].length).replace(/^[、。,.，．\s　]+/, '');
+  }
+  return { type: type, body: text.trim() };
+}
+
+// スペース・句読点を除いた文字で「録音終わり/録音終了」を探し、
+// 見つかったら、その言葉と後ろの文字を取り除く
+function cutAtEndWord(text) {
+  text = String(text || '');
+  var norm = '';
+  var map = [];
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    if (/[\s　、。,.，．！？!?・「」]/.test(ch)) continue;
+    norm += ch;
+    map.push(i);
+  }
+  var best = -1;
+  END_WORDS.forEach(function (w) {
+    var k = norm.indexOf(w);
+    if (k >= 0 && (best < 0 || k < best)) best = k;
+  });
+  if (best < 0) return { text: text, found: false };
+  return { text: text.slice(0, map[best]), found: true };
+}
+
+// 録音モードと全文から、保存する種類と本文を決める
+// mode: '日記' | 'アイデア' | '合言葉'
+function buildMemo(mode, raw) {
+  var cut = cutAtEndWord(raw);
+  var type, body;
+  if (mode === '日記' || mode === 'アイデア') {
+    type = mode;
+    body = cut.text.trim();
+  } else {
+    var c = classify(cut.text);
+    type = c.type;
+    body = c.body;
+  }
+  return { type: type, body: body, endFound: cut.found };
+}
+/* PURE-END */
+
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'voiceMemos';
-  var TYPES = ['日記', 'アイデア', '未分類'];
+  var DRAFT_KEY = 'voiceMemoDraft';
+  var RESTART_DELAY = 300;
+  var RESTART_WINDOW = 3000;
+  var RESTART_MAX = 5;
+  var SILENCE_MS = 60000;
 
   var $ = function (id) { return document.getElementById(id); };
-  var micBtn = $('micBtn');
-  var micLabel = $('micLabel');
-  var interimEl = $('interim');
   var noticeEl = $('notice');
   var listEl = $('list');
+  var recButtons = [$('btnDiary'), $('btnIdea'), $('btnKeyword')];
 
   var currentFilter = 'all';
-  var recognition = null;
-  var isRecording = false;
-  var finalText = '';
-  var lastInterim = '';
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-  // ---------- 状態表示 ----------
-  function setState(text) { $('stState').textContent = text; }
+  // 録音セッション（録音中のみ値が入る）
+  var session = null;
+  var recognition = null;
+  var restartTotal = 0;
+  var wakeLock = null;
+
+  // ---------- 表示 ----------
+  function setText(id, text) { $(id).textContent = text; }
 
   function setError(name) {
     var el = $('stError');
@@ -214,15 +343,26 @@
     el.className = 'err';
   }
 
-  function showNotice(msg) {
-    if (msg) { noticeEl.textContent = msg; noticeEl.classList.add('show'); }
-    else { noticeEl.textContent = ''; noticeEl.classList.remove('show'); }
+  function showNotice(msg, info) {
+    if (msg) {
+      noticeEl.textContent = msg;
+      noticeEl.classList.add('show');
+      noticeEl.classList.toggle('info', !!info);
+    } else {
+      noticeEl.textContent = '';
+      noticeEl.classList.remove('show', 'info');
+    }
   }
 
   function isStandalone() {
     var iosStandalone = window.navigator.standalone === true;
     var mq = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
     return iosStandalone || mq;
+  }
+
+  function modeLabel(mode) {
+    if (mode === '合言葉') return '合言葉（自動分類）';
+    return mode || '-';
   }
 
   function errorHelp(name) {
@@ -241,25 +381,11 @@
         return 'マイクが見つからないか、使用できません。他のアプリがマイクを使っていないか確認してください。' + common;
       case 'network':
         return '音声認識の通信でエラーが発生しました。ネットワーク接続を確認してください（音声認識はOS側のサービスを使います）。';
-      case 'aborted':
-        return '音声認識が中断されました。';
       case 'language-not-supported':
         return '日本語（ja-JP）の音声認識に対応していません。';
       default:
         return '音声認識でエラーが発生しました（' + name + '）。' + common;
     }
-  }
-
-  // ---------- 分類 ----------
-  function classify(raw) {
-    var text = String(raw || '').replace(/^[\s　]+/, '');
-    var type = '未分類';
-    var m = text.match(/^(日記|アイディア|アイデア)/);
-    if (m) {
-      type = (m[1] === '日記') ? '日記' : 'アイデア';
-      text = text.slice(m[1].length).replace(/^[、。,.，．\s　]+/, '');
-    }
-    return { type: type, body: text.trim() };
   }
 
   // ---------- 保存 ----------
@@ -271,33 +397,121 @@
   }
 
   function saveMemos(memos) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memos)); }
-    catch (e) { showNotice('保存に失敗しました：' + e.message); }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(memos)); return true; }
+    catch (e) { showNotice('保存に失敗しました：' + e.message); return false; }
   }
 
   function nowJST() {
     return new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', hour12: false });
   }
 
-  function addMemo(raw) {
-    var c = classify(raw);
+  // 全文を受け取り、終了の合図・分類を処理して保存する。保存したら true
+  function saveFromRaw(mode, raw) {
+    raw = String(raw || '');
+    if (raw.trim()) setText('stRaw', raw);
+    var r = buildMemo(mode, raw);
+    if (!r.body) {
+      showNotice('文字が認識されませんでした');
+      return false;
+    }
+    var nowMs = Date.now();
     var memo = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-      type: c.type,
-      body: c.body,
+      id: nowMs.toString(36) + Math.random().toString(36).slice(2, 7),
+      type: r.type,
+      body: r.body,
       raw: raw,
       createdAt: nowJST(),
-      createdAtMs: Date.now()
+      createdAtMs: nowMs
     };
     var memos = loadMemos();
     memos.push(memo);
-    saveMemos(memos);
-    render();
+    return saveMemos(memos);
   }
+
+  // ---------- 下書き ----------
+  function saveDraft() {
+    if (!session) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        type: session.mode,
+        body: currentText(),
+        startedAt: session.startedAt,
+        startedAtMs: session.startedAtMs
+      }));
+    } catch (e) {}
+  }
+
+  function clearDraft() {
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  }
+
+  function loadDraft() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      return (d && typeof d === 'object') ? d : null;
+    } catch (e) { return null; }
+  }
+
+  function showDraftBox() {
+    var d = loadDraft();
+    if (!d) { $('draftBox').classList.remove('show'); return; }
+    $('draftText').textContent = '保存先：' + modeLabel(d.type) +
+      '／開始：' + (d.startedAt || '-') + '\n' + (d.body || '（文字なし）');
+    $('draftBox').classList.add('show');
+  }
+
+  $('draftSave').addEventListener('click', function () {
+    var d = loadDraft();
+    if (d) saveFromRaw(d.type, d.body);
+    clearDraft();
+    showDraftBox();
+    render();
+  });
+
+  $('draftDiscard').addEventListener('click', function () {
+    clearDraft();
+    showDraftBox();
+  });
 
   // ---------- 一覧 ----------
   function badgeClass(type) {
     return type === '日記' ? 'diary' : (type === 'アイデア' ? 'idea' : 'none');
+  }
+
+  function buildLiveCard() {
+    var li = document.createElement('li');
+    li.className = 'memo live';
+    li.id = 'liveCard';
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    var badge = document.createElement('span');
+    if (session.mode === '合言葉') {
+      badge.className = 'badge none';
+      badge.textContent = '合言葉で分類';
+    } else {
+      badge.className = 'badge ' + badgeClass(session.mode);
+      badge.textContent = session.mode;
+    }
+    var dot = document.createElement('span');
+    dot.className = 'live-dot';
+    dot.textContent = '録音中';
+    meta.appendChild(badge);
+    meta.appendChild(dot);
+    var body = document.createElement('div');
+    body.className = 'body';
+    body.innerHTML = '<span id="liveFinal"></span><span id="liveInterim" class="interim-text"></span>' +
+      '<span id="livePh" class="placeholder">話してください…</span>';
+    li.appendChild(meta);
+    li.appendChild(body);
+    return li;
+  }
+
+  function updateLiveCard() {
+    if (!session || !$('liveCard')) return;
+    var fin = session.committed + session.instFinal;
+    $('liveFinal').textContent = fin;
+    $('liveInterim').textContent = session.interim;
+    $('livePh').style.display = (fin || session.interim) ? 'none' : '';
   }
 
   function render() {
@@ -308,7 +522,11 @@
       memos = memos.filter(function (m) { return m.type === currentFilter; });
     }
     listEl.innerHTML = '';
-    if (memos.length === 0) {
+    if (session) {
+      listEl.appendChild(buildLiveCard());
+      updateLiveCard();
+    }
+    if (memos.length === 0 && !session) {
       var li = document.createElement('li');
       li.className = 'empty';
       li.textContent = 'メモはまだありません';
@@ -389,97 +607,257 @@
     });
   });
 
-  // ---------- 音声認識 ----------
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  $('stUA').textContent = navigator.userAgent;
-  $('stStandalone').innerHTML = isStandalone()
-    ? '<span class="yes">はい</span>'
-    : '<span class="no">いいえ</span>（ブラウザで表示中）';
-
-  if (!SR) {
-    $('stSupport').innerHTML = '<span class="no">いいえ</span>';
-    micBtn.disabled = true;
-    micLabel.textContent = '使用不可';
-    showNotice('このブラウザは音声認識に対応していません');
-  } else {
-    $('stSupport').innerHTML = '<span class="yes">はい</span>';
+  // ---------- 画面の点灯維持 ----------
+  function requestWakeLock() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request('screen').then(function (lock) {
+          wakeLock = lock;
+        }).catch(function () {});
+      }
+    } catch (e) {}
   }
 
-  function setRecordingUI(on) {
-    isRecording = on;
-    micBtn.classList.toggle('recording', on);
-    micLabel.textContent = on ? 'タップで停止' : 'タップで開始';
+  function releaseWakeLock() {
+    try { if (wakeLock) wakeLock.release().catch(function () {}); } catch (e) {}
+    wakeLock = null;
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && session) requestWakeLock();
+  });
+
+  // ---------- 録音ボタンの表示 ----------
+  function updateButtons() {
+    recButtons.forEach(function (btn) {
+      var mode = btn.getAttribute('data-mode');
+      var active = !!session && session.mode === mode;
+      btn.classList.toggle('recording', active);
+      btn.disabled = !SR || (!!session && !active);
+      var label = btn.querySelector('.label');
+      var sub = btn.querySelector('.sub');
+      if (active) {
+        label.textContent = '停止';
+        if (sub) sub.textContent = mode + 'を録音中';
+      } else {
+        label.textContent = (mode === '合言葉') ? '合言葉で録音' : mode;
+        if (sub) sub.textContent = 'タップで録音';
+      }
+    });
+  }
+
+  function updateStatus() {
+    var recEl = $('stRec');
+    if (session) { recEl.textContent = '録音中'; recEl.className = 'recing'; }
+    else { recEl.textContent = '待機中'; recEl.className = ''; }
+    setText('stMode', session ? modeLabel(session.mode) : '-');
+    setText('stRestart', String(restartTotal));
+  }
+
+  // ---------- 音声認識 ----------
+  function currentText() {
+    if (!session) return '';
+    return session.committed + session.instFinal + session.interim;
   }
 
   function createRecognition() {
     var r = new SR();
     r.lang = 'ja-JP';
-    r.continuous = false;
+    r.continuous = true;
     r.interimResults = true;
 
     r.onstart = function () {
-      setState('認識中');
-      setRecordingUI(true);
+      if (r !== recognition) return;
+      setText('stState', '認識中');
     };
 
     r.onresult = function (e) {
-      var interim = '';
-      var fin = '';
+      if (r !== recognition || !session) return;
+      var finals = [];
+      var interims = [];
       for (var i = 0; i < e.results.length; i++) {
         var t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) fin += t; else interim += t;
+        if (e.results[i].isFinal) finals.push(t); else interims.push(t);
       }
-      finalText = fin;
-      lastInterim = interim;
-      interimEl.textContent = fin + interim;
+      session.instFinal = joinTexts(finals);
+      session.interim = joinTexts(interims);
+      session.lastActivity = Date.now();
+      updateLiveCard();
+      saveDraft();
+
+      // 確定した文字に終了の合図があれば保存して終了
+      if (cutAtEndWord(session.committed + session.instFinal).found) {
+        finishRecording('録音終わり');
+      }
     };
 
     r.onerror = function (e) {
+      if (r !== recognition) return;
       var name = e.error || 'unknown';
       setError(name);
-      showNotice(errorHelp(name));
+      if (name === 'not-allowed' || name === 'service-not-allowed') {
+        // 再開しても失敗するため止める
+        finishRecording('エラー', { message: errorHelp(name) });
+        return;
+      }
+      if (name !== 'no-speech' && name !== 'aborted') {
+        showNotice(errorHelp(name) + '\n\n（自動で再開を試みます）');
+      }
+      // no-speech / aborted / その他は onend で自動再開する
     };
 
     r.onend = function () {
-      setState('終了');
-      setRecordingUI(false);
-      // iOSでは isFinal が来ないまま終わることがあるため、途中結果も確定扱いにする
-      var raw = (finalText || lastInterim || '').trim();
-      if (raw) {
-        $('stRaw').textContent = raw;
-        addMemo(raw);
+      if (r !== recognition) return;
+      setText('stState', '終了');
+      if (!session) return;
+      // この回の文字を確定分に移す（iOSで確定が来ない場合は途中の文字も入れる）
+      var add = session.instFinal || session.interim;
+      session.committed = joinTexts([session.committed, add]);
+      session.instFinal = '';
+      session.interim = '';
+      updateLiveCard();
+      saveDraft();
+      if (cutAtEndWord(session.committed).found) {
+        finishRecording('録音終わり');
+        return;
       }
-      finalText = '';
-      lastInterim = '';
+      scheduleRestart();
     };
 
     return r;
   }
 
-  // 必ずユーザーのタップから start() を呼ぶ
-  micBtn.addEventListener('click', function () {
-    if (!SR) return;
-    if (isRecording && recognition) {
-      try { recognition.stop(); } catch (e) {}
-      return;
-    }
+  function scheduleRestart() {
+    var s = session;
+    setTimeout(function () {
+      if (!session || session !== s) return;
+      var now = Date.now();
+      s.restartTimes = s.restartTimes.filter(function (t) { return now - t < RESTART_WINDOW; });
+      s.restartTimes.push(now);
+      if (s.restartTimes.length >= RESTART_MAX) {
+        finishRecording('エラー', {
+          message: '音声認識の自動再開に連続で失敗したため、録音を止めました（' +
+            (RESTART_WINDOW / 1000) + '秒以内に' + RESTART_MAX + '回）。それまでの文字は保存しています。'
+        });
+        return;
+      }
+      restartTotal++;
+      updateStatus();
+      recognition = createRecognition();
+      try {
+        recognition.start();
+      } catch (e) {
+        setError(e.name || 'restart-failed');
+        scheduleRestart();
+      }
+    }, RESTART_DELAY);
+  }
+
+  // 録音開始（必ずボタンのタップ処理から呼ぶ）
+  function startRecording(mode) {
+    var nowMs = Date.now();
+    session = {
+      mode: mode,
+      committed: '',
+      instFinal: '',
+      interim: '',
+      startedAt: nowJST(),
+      startedAtMs: nowMs,
+      lastActivity: nowMs,
+      restartTimes: [],
+      silenceTimer: null
+    };
+    restartTotal = 0;
     setError(null);
     showNotice('');
-    interimEl.textContent = '';
-    finalText = '';
-    lastInterim = '';
+    setText('stEndReason', '-');
+
     recognition = createRecognition();
     try {
       recognition.start();
     } catch (e) {
       setError(e.name || 'start-failed');
       showNotice('音声認識を開始できませんでした：' + (e.message || e.name));
-      setState('終了');
-      setRecordingUI(false);
+      session = null;
+      recognition = null;
+      updateButtons();
+      updateStatus();
+      return;
     }
+
+    session.silenceTimer = setInterval(function () {
+      if (session && Date.now() - session.lastActivity >= SILENCE_MS) {
+        finishRecording('無音');
+      }
+    }, 1000);
+
+    requestWakeLock();
+    saveDraft();
+    updateButtons();
+    updateStatus();
+    render();
+  }
+
+  // 録音終了と保存
+  function finishRecording(reason, opts) {
+    opts = opts || {};
+    if (!session) return;
+    var s = session;
+    // 元の認識結果には「録音終わり」以降も含む全文を入れる
+    var raw = s.committed + s.instFinal + s.interim;
+
+    session = null;
+    clearInterval(s.silenceTimer);
+    var r = recognition;
+    recognition = null; // 古いインスタンスのイベントは無視される
+    if (r) { try { r.abort(); } catch (e) {} }
+    releaseWakeLock();
+
+    setText('stEndReason', reason);
+    setText('stState', '終了');
+    showNotice('');
+
+    var saved = saveFromRaw(s.mode, raw);
+    clearDraft();
+    if (opts.message) {
+      showNotice(opts.message);
+    } else if (saved) {
+      showNotice('保存しました（終了理由：' + reason + '）', true);
+    }
+
+    updateButtons();
+    updateStatus();
+    render();
+  }
+
+  recButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!SR) return;
+      var mode = btn.getAttribute('data-mode');
+      if (session) {
+        if (session.mode === mode) finishRecording('ボタン');
+        return;
+      }
+      startRecording(mode);
+    });
   });
 
+  // ---------- 初期表示 ----------
+  setText('stUA', navigator.userAgent);
+  $('stStandalone').innerHTML = isStandalone()
+    ? '<span class="yes">はい</span>'
+    : '<span class="no">いいえ</span>（ブラウザで表示中）';
+
+  if (!SR) {
+    $('stSupport').innerHTML = '<span class="no">いいえ</span>';
+    showNotice('このブラウザは音声認識に対応していません');
+  } else {
+    $('stSupport').innerHTML = '<span class="yes">はい</span>';
+  }
+
+  updateButtons();
+  updateStatus();
+  showDraftBox();
   render();
 })();
 </script>
