@@ -276,7 +276,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.2（2026-12-04）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.3（2026-12-04）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -289,7 +289,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.2（2026-12-04）</div>
+<div class="version">俺日記 v0.3（2026-12-04）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -353,7 +353,22 @@ function buildMemo(mode, raw) {
     type = c.type;
     body = c.body;
   }
-  return { type: type, body: body, endFound: cut.found };
+  return { type: type, body: organize(type, body), endFound: cut.found };
+}
+
+// ルールだけで文章を整える（AI・外部サービスは使わない）
+// 共通：全角・半角のスペースを取り除き、前後の空白を取り除く
+// アイデア：「次に」「次は」で項目に分け、「　・」を付けて改行で並べる
+function organize(type, text) {
+  var t = String(text || '').replace(/[ 　\t]+/g, '').trim();
+  if (type !== 'アイデア') return t;
+  var items = t.split(/次に|次は/).map(function (s) {
+    return s.replace(/^[、，,\s　]+/, '').trim();
+  }).filter(function (s) {
+    // 句読点だけの項目（例：末尾の「次に。」の残り）も空として扱う
+    return s.replace(/[、。，．,.！？!?]/g, '').length > 0;
+  });
+  return items.map(function (s) { return '　・' + s; }).join('\n');
 }
 /* PURE-END */
 
