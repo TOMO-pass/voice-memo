@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="音声メモ">
+<meta name="apple-mobile-web-app-title" content="俺日記">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
-<title>音声メモ</title>
+<title>俺日記</title>
 <style>
   :root {
     --bg: #f5f5f7;
@@ -22,7 +22,9 @@
     --ng: #ff3b30;
     --diary: #ff9500;
     --idea: #5856d6;
+    --novel: #0a9396;
   }
+  [hidden] { display: none !important; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
@@ -40,6 +42,7 @@
 
   /* 動作確認パネル */
   details.status {
+    margin-top: 24px;
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -96,24 +99,29 @@
 
   /* 録音ボタン */
   .rec-area { padding: 20px 0 4px; }
-  .rec-row { display: flex; gap: 12px; }
+  .rec-row { display: flex; gap: 10px; }
   .rec-btn {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 120px;
+    padding: 0 4px;
     border: none;
     border-radius: 20px;
     color: #fff;
-    font-size: 26px;
+    font-size: 22px;
     font-weight: bold;
+    word-break: keep-all;
     box-shadow: 0 6px 18px rgba(0,0,0,.15);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  .rec-btn small { display: block; font-size: 14px; font-weight: normal; opacity: .9; margin-top: 4px; }
+  .rec-btn small { display: block; font-size: 13px; font-weight: normal; opacity: .9; margin-top: 4px; }
   .rec-btn.diary { background: var(--diary); }
   .rec-btn.idea { background: var(--idea); }
-  .rec-btn.recording { background: var(--rec); animation: pulse 1.2s infinite; }
+  .rec-btn.novel { background: var(--novel); }
+  .rec-btn.recording { background: var(--rec); animation: pulse 1.2s infinite; font-size: 26px; }
+  .rec-btn.recording small { font-size: 15px; }
   .rec-btn:disabled { background: #c7c7cc; box-shadow: none; cursor: not-allowed; animation: none; }
   .kw-btn {
     display: block;
@@ -128,7 +136,21 @@
     cursor: pointer;
     touch-action: manipulation;
   }
-  .kw-btn.recording { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: bold; }
+  .kw-btn .sub { display: none; }
+  /* 合言葉で録音中は、保存先ボタンと同じ大きさで横幅いっぱいに出す */
+  .kw-btn.recording {
+    width: 100%;
+    margin-top: 0;
+    min-height: 120px;
+    border-radius: 20px;
+    background: var(--rec);
+    border-color: var(--rec);
+    color: #fff;
+    font-size: 26px;
+    font-weight: bold;
+    animation: pulse 1.2s infinite;
+  }
+  .kw-btn.recording .sub { display: block; font-size: 15px; font-weight: normal; opacity: .9; margin-top: 4px; }
   .kw-btn:disabled { color: #aeaeb2; cursor: not-allowed; }
   @keyframes pulse {
     0% { box-shadow: 0 0 0 0 rgba(255,59,48,.5); }
@@ -138,16 +160,22 @@
   .hint { color: var(--sub); font-size: 14px; margin-top: 8px; text-align: center; }
 
   /* タブ */
-  .tabs { display: flex; gap: 6px; margin: 20px 0 12px; }
+  /* 5つが収まらない狭い画面では横スクロールになる */
+  .tabs {
+    display: flex; gap: 5px; margin: 20px 0 12px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
   .tab {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 44px;
     border: 1px solid var(--line);
     background: var(--card);
     border-radius: 10px;
-    font-size: 16px;
+    font-size: 14px;
     color: var(--text);
-    padding: 0 4px;
+    padding: 0 8px;
+    white-space: nowrap;
   }
   .tab.active { background: var(--text); color: #fff; border-color: var(--text); }
 
@@ -164,6 +192,7 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; color: #fff; }
   .badge.diary { background: var(--diary); }
   .badge.idea { background: var(--idea); }
+  .badge.novel { background: var(--novel); }
   .badge.none { background: #8e8e93; }
   .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
   .memo .raw { font-size: 13px; color: var(--sub); word-break: break-all; }
@@ -186,32 +215,20 @@
   .live-dot { color: var(--rec); font-weight: bold; }
   .live-dot::before { content: "●"; margin-right: 4px; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .2; } }
-  .memo.live .body { min-height: 1.5em; }
+  .live-area { margin-top: 14px; }
+  .memo.live { margin-bottom: 0; scroll-margin: 12px; }
+  .memo.live .body { min-height: 1.5em; font-size: 20px; line-height: 1.6; }
   .memo.live .interim-text { color: #aeaeb2; }
   .memo.live .placeholder { color: var(--sub); font-size: 15px; }
+
+  .version { margin-top: 10px; text-align: center; color: #8e8e93; font-size: 12px; }
 </style>
 </head>
 <body>
 
-<h1>音声メモ（検証版）</h1>
+<h1>俺日記</h1>
 
-<!-- 動作確認パネル -->
-<details class="status" open>
-  <summary>動作確認</summary>
-  <dl>
-    <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
-    <dt>録音の状態</dt><dd id="stRec">待機中</dd>
-    <dt>認識エンジン</dt><dd id="stState">待機中</dd>
-    <dt>保存先の種類</dt><dd id="stMode">-</dd>
-    <dt>自動再開の回数</dt><dd id="stRestart">0</dd>
-    <dt>最後の終了理由</dt><dd id="stEndReason">-</dd>
-    <dt>直近のエラー</dt><dd id="stError">なし</dd>
-    <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
-    <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
-    <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
-  </dl>
-</details>
-
+<!-- 通知（保存しました・エラーなど） -->
 <div id="notice" class="notice" role="alert"></div>
 
 <!-- 前回の下書き -->
@@ -233,10 +250,15 @@
     <button id="btnIdea" class="rec-btn idea" type="button" data-mode="アイデア">
       <span class="label">アイデア</span><small class="sub">タップで録音</small>
     </button>
+    <button id="btnNovel" class="rec-btn novel" type="button" data-mode="小説">
+      <span class="label">小説</span><small class="sub">タップで録音</small>
+    </button>
   </div>
   <button id="btnKeyword" class="kw-btn" type="button" data-mode="合言葉">
-    <span class="label">合言葉で録音</span>
+    <span class="label">合言葉で録音</span><small class="sub">タップで停止</small>
   </button>
+  <!-- 録音中のカード（録音中だけ表示） -->
+  <div id="liveArea" class="live-area" hidden></div>
   <div class="hint">「録音終わり」と言うか、もう一度ボタンを押すと保存します</div>
 </section>
 
@@ -245,14 +267,40 @@
   <button class="tab active" data-filter="all" type="button">すべて</button>
   <button class="tab" data-filter="日記" type="button">日記</button>
   <button class="tab" data-filter="アイデア" type="button">アイデア</button>
+  <button class="tab" data-filter="小説" type="button">小説</button>
   <button class="tab" data-filter="未分類" type="button">未分類</button>
 </nav>
 <ul id="list" class="list"></ul>
 
+<!-- 動作確認パネル -->
+<details class="status">
+  <summary>動作確認（検証用）</summary>
+  <dl>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.2（2026-12-04）</dd>
+    <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
+    <dt>録音の状態</dt><dd id="stRec">待機中</dd>
+    <dt>認識エンジン</dt><dd id="stState">待機中</dd>
+    <dt>保存先の種類</dt><dd id="stMode">-</dd>
+    <dt>自動再開の回数</dt><dd id="stRestart">0</dd>
+    <dt>最後の終了理由</dt><dd id="stEndReason">-</dd>
+    <dt>直近のエラー</dt><dd id="stError">なし</dd>
+    <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
+    <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
+    <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
+  </dl>
+</details>
+<div class="version">俺日記 v0.2（2026-12-04）</div>
+
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
-var TYPES = ['日記', 'アイデア', '未分類'];
+var TYPES = ['日記', 'アイデア', '小説', '未分類'];
 var END_WORDS = ['録音終わり', '録音終了'];
+var BUTTON_MODES = ['日記', 'アイデア', '小説'];
+
+// 無音で自動終了するまでの時間（ミリ秒）。小説は長め
+function silenceMsFor(mode) {
+  return mode === '小説' ? 120000 : 60000;
+}
 
 // 確定した文字をスペースを入れずにつなぐ
 function joinTexts(list) {
@@ -263,9 +311,9 @@ function joinTexts(list) {
 function classify(raw) {
   var text = String(raw || '').replace(/^[\s　]+/, '');
   var type = '未分類';
-  var m = text.match(/^(日記|アイディア|アイデア)/);
+  var m = text.match(/^(日記|アイディア|アイデア|小説)/);
   if (m) {
-    type = (m[1] === '日記') ? '日記' : 'アイデア';
+    type = (m[1] === 'アイディア') ? 'アイデア' : m[1];
     text = text.slice(m[1].length).replace(/^[、。,.，．\s　]+/, '');
   }
   return { type: type, body: text.trim() };
@@ -293,11 +341,11 @@ function cutAtEndWord(text) {
 }
 
 // 録音モードと全文から、保存する種類と本文を決める
-// mode: '日記' | 'アイデア' | '合言葉'
+// mode: '日記' | 'アイデア' | '小説' | '合言葉'
 function buildMemo(mode, raw) {
   var cut = cutAtEndWord(raw);
   var type, body;
-  if (mode === '日記' || mode === 'アイデア') {
+  if (BUTTON_MODES.indexOf(mode) >= 0) {
     type = mode;
     body = cut.text.trim();
   } else {
@@ -317,12 +365,12 @@ function buildMemo(mode, raw) {
   var RESTART_DELAY = 300;
   var RESTART_WINDOW = 3000;
   var RESTART_MAX = 5;
-  var SILENCE_MS = 60000;
 
   var $ = function (id) { return document.getElementById(id); };
   var noticeEl = $('notice');
   var listEl = $('list');
-  var recButtons = [$('btnDiary'), $('btnIdea'), $('btnKeyword')];
+  var liveAreaEl = $('liveArea');
+  var recButtons = [$('btnDiary'), $('btnIdea'), $('btnNovel'), $('btnKeyword')];
 
   var currentFilter = 'all';
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -475,11 +523,14 @@ function buildMemo(mode, raw) {
 
   // ---------- 一覧 ----------
   function badgeClass(type) {
-    return type === '日記' ? 'diary' : (type === 'アイデア' ? 'idea' : 'none');
+    if (type === '日記') return 'diary';
+    if (type === 'アイデア') return 'idea';
+    if (type === '小説') return 'novel';
+    return 'none';
   }
 
   function buildLiveCard() {
-    var li = document.createElement('li');
+    var li = document.createElement('div');
     li.className = 'memo live';
     li.id = 'liveCard';
     var meta = document.createElement('div');
@@ -514,6 +565,20 @@ function buildMemo(mode, raw) {
     $('livePh').style.display = (fin || session.interim) ? 'none' : '';
   }
 
+  // 録音中のカードを保存先ボタンのすぐ下に出す／消す
+  function renderLive(scroll) {
+    liveAreaEl.innerHTML = '';
+    if (!session) { liveAreaEl.hidden = true; return; }
+    var card = buildLiveCard();
+    liveAreaEl.appendChild(card);
+    liveAreaEl.hidden = false;
+    updateLiveCard();
+    if (scroll && card.scrollIntoView) {
+      try { card.scrollIntoView({ block: 'nearest' }); } catch (e) { card.scrollIntoView(false); }
+    }
+  }
+
+  // 一覧には保存済みのメモだけを出す
   function render() {
     var memos = loadMemos().slice().sort(function (a, b) {
       return (b.createdAtMs || 0) - (a.createdAtMs || 0);
@@ -522,11 +587,7 @@ function buildMemo(mode, raw) {
       memos = memos.filter(function (m) { return m.type === currentFilter; });
     }
     listEl.innerHTML = '';
-    if (session) {
-      listEl.appendChild(buildLiveCard());
-      updateLiveCard();
-    }
-    if (memos.length === 0 && !session) {
+    if (memos.length === 0) {
       var li = document.createElement('li');
       li.className = 'empty';
       li.textContent = 'メモはまだありません';
@@ -634,14 +695,16 @@ function buildMemo(mode, raw) {
       var active = !!session && session.mode === mode;
       btn.classList.toggle('recording', active);
       btn.disabled = !SR || (!!session && !active);
+      // 録音中は押したボタンだけを残し、ほかは隠す
+      btn.hidden = !!session && !active;
       var label = btn.querySelector('.label');
       var sub = btn.querySelector('.sub');
       if (active) {
-        label.textContent = '停止';
-        if (sub) sub.textContent = mode + 'を録音中';
+        label.textContent = (mode === '合言葉') ? '合言葉で録音中' : mode + 'を録音中';
+        if (sub) sub.textContent = 'タップで停止';
       } else {
         label.textContent = (mode === '合言葉') ? '合言葉で録音' : mode;
-        if (sub) sub.textContent = 'タップで録音';
+        if (sub) sub.textContent = (mode === '合言葉') ? 'タップで停止' : 'タップで録音';
       }
     });
   }
@@ -765,6 +828,7 @@ function buildMemo(mode, raw) {
       startedAtMs: nowMs,
       lastActivity: nowMs,
       restartTimes: [],
+      silenceMs: silenceMsFor(mode),
       silenceTimer: null
     };
     restartTotal = 0;
@@ -786,7 +850,7 @@ function buildMemo(mode, raw) {
     }
 
     session.silenceTimer = setInterval(function () {
-      if (session && Date.now() - session.lastActivity >= SILENCE_MS) {
+      if (session && Date.now() - session.lastActivity >= session.silenceMs) {
         finishRecording('無音');
       }
     }, 1000);
@@ -795,7 +859,7 @@ function buildMemo(mode, raw) {
     saveDraft();
     updateButtons();
     updateStatus();
-    render();
+    renderLive(true);
   }
 
   // 録音終了と保存
@@ -827,6 +891,7 @@ function buildMemo(mode, raw) {
 
     updateButtons();
     updateStatus();
+    renderLive(false);
     render();
   }
 

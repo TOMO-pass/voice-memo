@@ -1,6 +1,6 @@
 {
-  "name": "音声メモ",
-  "short_name": "音声メモ",
+  "name": "俺日記",
+  "short_name": "俺日記",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
