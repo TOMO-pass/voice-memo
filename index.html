@@ -23,6 +23,7 @@
     --diary: #ff9500;
     --idea: #5856d6;
     --novel: #0a9396;
+    --sched: #2f7d32;
   }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
@@ -120,6 +121,8 @@
   .rec-btn.diary { background: var(--diary); }
   .rec-btn.idea { background: var(--idea); }
   .rec-btn.novel { background: var(--novel); }
+  .rec-btn.sched { background: var(--sched); }
+  .rec-row2 { margin-top: 10px; }
   .rec-btn.recording { background: var(--rec); animation: pulse 1.2s infinite; font-size: 26px; }
   .rec-btn.recording small { font-size: 15px; }
   .rec-btn:disabled { background: #c7c7cc; box-shadow: none; cursor: not-allowed; animation: none; }
@@ -194,6 +197,7 @@
   .badge.idea { background: var(--idea); }
   .badge.novel { background: var(--novel); }
   .badge.none { background: #8e8e93; }
+  .badge.sched { background: var(--sched); }
   .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
   /* 「　・」で始まる項目：折り返した2行目以降を「・」の次の文字にそろえる（ぶら下げインデント） */
   .memo .body .item { padding-left: 2em; text-indent: -2em; }
@@ -224,6 +228,43 @@
   .memo.live .placeholder { color: var(--sub); font-size: 15px; }
 
   .version { margin-top: 10px; text-align: center; color: #8e8e93; font-size: 12px; }
+
+  /* 予定の一覧 */
+  .sec-title { font-size: 18px; margin: 22px 0 8px; }
+  .memo.sched .when { font-size: 15px; color: var(--text); font-weight: bold; }
+  .memo.sched .alarm { font-size: 13px; color: var(--sub); margin-bottom: 2px; }
+  .memo button.cal { flex: 1; color: #fff; background: var(--sched); border-color: var(--sched); }
+
+  /* 予定の確認画面 */
+  .sheet {
+    position: fixed; inset: 0; z-index: 10;
+    background: rgba(0,0,0,.4);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .sheet-box {
+    width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto;
+    background: var(--card);
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .sheet-box h2 { font-size: 20px; margin: 0 0 6px; }
+  .sheet-raw { font-size: 13px; color: var(--sub); word-break: break-all; margin-bottom: 8px; }
+  .sheet-box label { display: block; font-size: 14px; color: var(--sub); margin-top: 10px; }
+  .sheet-box input, .sheet-box select {
+    display: block; width: 100%; min-height: 44px; margin-top: 4px;
+    font-size: 17px; font-family: inherit; color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 10px;
+  }
+  .sheet-box .time-row { display: flex; gap: 8px; align-items: flex-end; }
+  .sheet-box .time-row label { flex: 1; }
+  .sheet-box button {
+    min-height: 44px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 0 14px;
+  }
+  .sheet-box .row { display: flex; gap: 8px; margin-top: 16px; }
+  .sheet-box .row button { flex: 1; }
+  .sheet-box button.primary { background: var(--sched); border-color: var(--sched); color: #fff; font-weight: bold; }
+  .sheet-err { color: var(--ng); font-weight: bold; font-size: 15px; margin-top: 10px; min-height: 1em; }
 </style>
 </head>
 <body>
@@ -256,6 +297,11 @@
       <span class="label">小説</span><small class="sub">タップで録音</small>
     </button>
   </div>
+  <div class="rec-row rec-row2">
+    <button id="btnSchedule" class="rec-btn sched" type="button" data-mode="予定">
+      <span class="label">予定</span><small class="sub">タップで録音</small>
+    </button>
+  </div>
   <button id="btnKeyword" class="kw-btn" type="button" data-mode="合言葉">
     <span class="label">合言葉で録音</span><small class="sub">タップで停止</small>
   </button>
@@ -263,6 +309,30 @@
   <div id="liveArea" class="live-area" hidden></div>
   <div class="hint">「録音終わり」と言うか、もう一度ボタンを押すと保存します</div>
 </section>
+
+<!-- 予定の一覧（メモとは別に保存・表示する） -->
+<h2 class="sec-title">予定</h2>
+<ul id="schedList" class="list"></ul>
+
+<!-- 予定の確認画面（保存ボタンを押すまで保存しない） -->
+<div id="schedSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="schedHead" hidden>
+  <div class="sheet-box">
+    <h2 id="schedHead">予定の確認</h2>
+    <div id="schedRaw" class="sheet-raw"></div>
+    <label>日付<input id="schedDate" type="date"></label>
+    <div class="time-row">
+      <label>時刻（空なら終日）<input id="schedTime" type="time"></label>
+      <button id="schedAllDay" type="button">終日にする</button>
+    </div>
+    <label>内容<input id="schedTitle" type="text" autocomplete="off"></label>
+    <label>通知<select id="schedAlarm"></select></label>
+    <div id="schedErr" class="sheet-err" role="alert"></div>
+    <div class="row">
+      <button id="schedSave" class="primary" type="button">保存</button>
+      <button id="schedCancel" type="button">キャンセル</button>
+    </div>
+  </div>
+</div>
 
 <!-- メモ一覧 -->
 <nav class="tabs" role="tablist">
@@ -278,7 +348,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.3.1（2026-12-10）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.4.0（2026-12-10）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -291,7 +361,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.3.1（2026-12-10）</div>
+<div class="version">俺日記 v0.4.0（2026-12-10）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -372,6 +442,213 @@ function organize(type, text) {
   });
   return items.map(function (s) { return '　・' + s; }).join('\n');
 }
+
+// ---------- 予定（スケジュール） ----------
+var WEEK_CHARS = '日月火水木金土';  // Date#getDay() の順
+
+// 通知のタイミング（分の数。通知なしは null）
+var ALARM_OPTIONS = [
+  { value: null, label: '通知なし' },
+  { value: 0, label: '時刻ちょうど' },
+  { value: 10, label: '10分前' },
+  { value: 30, label: '30分前' },
+  { value: 60, label: '1時間前' },
+  { value: 1440, label: '1日前' }
+];
+var ALLDAY_ALARMS = [null, 1440];  // 終日の予定で選べる通知
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function fmtDate(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+// 存在する日付なら Date を、存在しなければ null を返す（例：2月30日は null）
+function makeDate(y, m, d) {
+  var dt = new Date(y, m - 1, d);
+  return (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) ? dt : null;
+}
+
+function addDays(d, n) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+// 午前・午後などの言葉と時から、24時間制の時を決める。正しくなければ -1
+function toHour24(period, h) {
+  if (h > 24) return -1;
+  if (period === '午前' || period === '朝') return (h === 12) ? 0 : (h > 12 ? -1 : h);
+  if (period === '午後' || period === '夕方' || period === '夜') return (h > 12) ? (h < 24 ? h : -1) : (h === 12 ? 12 : h + 12);
+  if (period === '昼') return (h >= 1 && h <= 6) ? h + 12 : (h < 24 ? h : -1);
+  // 指定なし：7〜11時は午前、12時は昼、1〜6時は午後、13時以降と0時はそのまま
+  if (h >= 1 && h <= 6) return h + 12;
+  return (h < 24) ? h : -1;
+}
+
+// 話した文から、日付・時刻・内容を読み取る（ルールだけ。AI・外部サービスは使わない）
+// 戻り値：{ date: 'YYYY-MM-DD' | null, time: 'HH:MM' | null, title: 文字列 }
+function parseSchedule(text, now) {
+  now = now || new Date();
+  var t = String(text || '')
+    .replace(/[\s　]+/g, '')
+    .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/：/g, ':');
+  var src = t;
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var dow = today.getDay();
+  var date = null;
+  var time = null;
+  var m;
+
+  // 見つけた言葉を本文から取り除く
+  function take(re, check) {
+    var mm = t.match(re);
+    if (!mm) return null;
+    if (check && !check(mm)) return null;
+    t = t.slice(0, mm.index) + t.slice(mm.index + mm[0].length);
+    return mm;
+  }
+
+  // ---- 日付 ----
+  var dateByWeekday = false;
+  if ((m = take(/来週の?([月火水木金土日])曜日?/))) {
+    // 来週の月曜日〜日曜日のうち、その曜日
+    var nextMonday = addDays(today, 7 - (dow + 6) % 7);
+    date = addDays(nextMonday, (WEEK_CHARS.indexOf(m[1]) + 6) % 7);
+    dateByWeekday = true;
+  } else if (take(/今日|本日/)) {
+    date = today;
+  } else if (take(/明後日|あさって/)) {
+    date = addDays(today, 2);
+  } else if (take(/明日|あした/)) {
+    date = addDays(today, 1);
+  } else if ((m = take(/(\d{1,2})月(\d{1,2})日/, function (mm) { return makeDate(today.getFullYear(), +mm[1], +mm[2]); }))) {
+    // 今年のその日。すでに過ぎていたら来年
+    date = makeDate(today.getFullYear(), +m[1], +m[2]);
+    if (date < today) date = makeDate(today.getFullYear() + 1, +m[1], +m[2]);
+  } else if ((m = take(/([月火水木金土日])曜日?/))) {
+    // 明日以降で最初に来るその曜日
+    date = addDays(today, ((WEEK_CHARS.indexOf(m[1]) - dow + 7) % 7) || 7);
+    dateByWeekday = true;
+  } else if ((m = take(/(\d{1,2})日/, function (mm) { return +mm[1] >= 1 && +mm[1] <= 31; }))) {
+    // 今月のその日。すでに過ぎていたら来月（その日がない月は飛ばす）
+    var d = +m[1];
+    var y = today.getFullYear();
+    var mo = today.getMonth() + 1;
+    if (d < today.getDate()) mo++;
+    for (var k = 0; k < 12 && !date; k++, mo++) {
+      date = makeDate(y + Math.floor((mo - 1) / 12), (mo - 1) % 12 + 1, d);
+    }
+  }
+  // 日付のあとに続く曜日（例：12月15日の火曜日）は、内容に残さない
+  if (date && !dateByWeekday) take(/の?[（(]?[月火水木金土日]曜日?[）)]?/);
+
+  // ---- 時刻 ----
+  var P = '(午前|午後|朝|昼|夕方|夜)?の?';
+  var hm = function (mm, hi, mi) {
+    var h = toHour24(mm[1], +mm[hi]);
+    var mi2 = mi ? +mi : 0;
+    return (h >= 0 && h < 24 && mi2 >= 0 && mi2 < 60) ? pad2(h) + ':' + pad2(mi2) : null;
+  };
+  if ((m = take(new RegExp(P + '(\\d{1,2}):(\\d{2})'), function (mm) { return hm(mm, 2, mm[3]); }))) {
+    time = hm(m, 2, m[3]);
+  } else if ((m = take(new RegExp(P + '(\\d{1,2})時(半|(\\d{1,2})分)?'), function (mm) {
+    return hm(mm, 2, mm[3] === '半' ? 30 : mm[4]);
+  }))) {
+    time = hm(m, 2, m[3] === '半' ? 30 : m[4]);
+  }
+
+  // ---- 内容 ----
+  var title = src;
+  if (date || time) {
+    title = t.replace(/^(の|に|から|、|,|。)+/, '').replace(/(の|に|、|,|。|．)+$/, '');
+  }
+  return { date: date ? fmtDate(date) : null, time: time, title: title };
+}
+
+// .ics の文字の決まりに合わせて書き換える（\ ; , 改行）
+function icsEscape(s) {
+  return String(s || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n');
+}
+
+// 1行が75バイトを超えたら折り返す（続きの行は空白1つで始める）
+function icsFold(line) {
+  var out = [];
+  var cur = '';
+  var bytes = 0;
+  var limit = 75;
+  for (var i = 0; i < line.length; i++) {
+    var ch = line.charAt(i);
+    var code = line.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < line.length) { ch += line.charAt(++i); }
+    var b = (code < 0x80) ? 1 : (code < 0x800) ? 2 : (ch.length === 2) ? 4 : 3;
+    if (bytes + b > limit) {
+      out.push(cur);
+      cur = ' ';
+      bytes = 1;
+    }
+    cur += ch;
+    bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+
+// 通知の分の数を TRIGGER の値にする
+function icsTrigger(min) {
+  if (min === 0) return 'PT0S';
+  if (min % 1440 === 0) return '-P' + (min / 1440) + 'D';
+  if (min % 60 === 0) return '-PT' + (min / 60) + 'H';
+  return '-PT' + min + 'M';
+}
+
+// 予定から .ics の文字を作る（改行は CRLF。時刻はタイムゾーンなし）
+// s: { id, date: 'YYYY-MM-DD', time: 'HH:MM' | null, title, alarm: 分 | null }
+function buildICS(s, now) {
+  now = now || new Date();
+  var p = s.date.split('-');
+  var y = +p[0], mo = +p[1], d = +p[2];
+  var stamp = now.getUTCFullYear() + pad2(now.getUTCMonth() + 1) + pad2(now.getUTCDate()) + 'T' +
+    pad2(now.getUTCHours()) + pad2(now.getUTCMinutes()) + pad2(now.getUTCSeconds()) + 'Z';
+  // 日付の計算だけに UTC を使う（夏時間などの影響を受けないため）
+  var ymd = function (dt) { return dt.getUTCFullYear() + pad2(dt.getUTCMonth() + 1) + pad2(dt.getUTCDate()); };
+  var ymdhms = function (dt) { return ymd(dt) + 'T' + pad2(dt.getUTCHours()) + pad2(dt.getUTCMinutes()) + '00'; };
+  var title = s.title || '予定';
+  var lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//oreniki//voice-memo//JA',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    'UID:' + s.id + '@voice-memo',
+    'DTSTAMP:' + stamp
+  ];
+  if (s.time) {
+    var hm = s.time.split(':');
+    var start = new Date(Date.UTC(y, mo - 1, d, +hm[0], +hm[1]));
+    var end = new Date(Date.UTC(y, mo - 1, d, +hm[0], +hm[1] + 60));
+    lines.push('DTSTART:' + ymdhms(start));
+    lines.push('DTEND:' + ymdhms(end));
+  } else {
+    lines.push('DTSTART;VALUE=DATE:' + ymd(new Date(Date.UTC(y, mo - 1, d))));
+    lines.push('DTEND;VALUE=DATE:' + ymd(new Date(Date.UTC(y, mo - 1, d + 1))));
+  }
+  lines.push('SUMMARY:' + icsEscape(title));
+  if (s.alarm !== null && s.alarm !== undefined) {
+    lines.push('BEGIN:VALARM');
+    lines.push('ACTION:DISPLAY');
+    lines.push('DESCRIPTION:' + icsEscape(title));
+    lines.push('TRIGGER:' + icsTrigger(s.alarm));
+    lines.push('END:VALARM');
+  }
+  lines.push('END:VEVENT');
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
 /* PURE-END */
 
 (function () {
@@ -379,6 +656,7 @@ function organize(type, text) {
 
   var STORAGE_KEY = 'voiceMemos';
   var DRAFT_KEY = 'voiceMemoDraft';
+  var SCHEDULE_KEY = 'voiceSchedules';  // 予定はメモと別のキーに保存する
   var RESTART_DELAY = 300;
   var RESTART_WINDOW = 3000;
   var RESTART_MAX = 5;
@@ -387,7 +665,8 @@ function organize(type, text) {
   var noticeEl = $('notice');
   var listEl = $('list');
   var liveAreaEl = $('liveArea');
-  var recButtons = [$('btnDiary'), $('btnIdea'), $('btnNovel'), $('btnKeyword')];
+  var recButtons = [$('btnDiary'), $('btnIdea'), $('btnNovel'), $('btnSchedule'), $('btnKeyword')];
+  var schedListEl = $('schedList');
 
   var currentFilter = 'all';
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -527,6 +806,12 @@ function organize(type, text) {
 
   $('draftSave').addEventListener('click', function () {
     var d = loadDraft();
+    if (d && d.type === '予定') {
+      // 予定は確認画面を出す。下書きは、保存かキャンセルまで残す
+      $('draftBox').classList.remove('show');
+      if (!openScheduleSheet(d.body)) { clearDraft(); showDraftBox(); }
+      return;
+    }
     if (d) saveFromRaw(d.type, d.body);
     clearDraft();
     showDraftBox();
@@ -543,6 +828,7 @@ function organize(type, text) {
     if (type === '日記') return 'diary';
     if (type === 'アイデア') return 'idea';
     if (type === '小説') return 'novel';
+    if (type === '予定') return 'sched';
     return 'none';
   }
 
@@ -716,6 +1002,215 @@ function organize(type, text) {
       render();
     });
   });
+
+  // ---------- 予定 ----------
+  var sheetRaw = '';           // 確認画面で編集中の予定の、元の認識結果
+  var lastTimedAlarm = '10';   // 時刻ありのときに選んでいた通知（終日から戻したときに使う）
+
+  function loadSchedules() {
+    try {
+      var data = JSON.parse(localStorage.getItem(SCHEDULE_KEY) || '[]');
+      return Array.isArray(data) ? data : [];
+    } catch (e) { return []; }
+  }
+
+  function saveSchedules(list) {
+    try { localStorage.setItem(SCHEDULE_KEY, JSON.stringify(list)); return true; }
+    catch (e) { showNotice('予定の保存に失敗しました：' + e.message); return false; }
+  }
+
+  function alarmLabel(v) {
+    for (var i = 0; i < ALARM_OPTIONS.length; i++) {
+      if (ALARM_OPTIONS[i].value === v) return ALARM_OPTIONS[i].label;
+    }
+    return '通知なし';
+  }
+
+  // 'YYYY-MM-DD' と 'HH:MM' を「12月15日（火）15:00」の形にする
+  function whenLabel(s) {
+    var p = String(s.date || '').split('-');
+    var d = makeDate(+p[0], +p[1], +p[2]);
+    var day = d ? (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WEEK_CHARS.charAt(d.getDay()) + '）' : (s.date || '日付なし');
+    if (d && d.getFullYear() !== new Date().getFullYear()) day = d.getFullYear() + '年' + day;
+    return day + ' ' + (s.time || '終日');
+  }
+
+  // 時刻が空（終日）なら「通知なし」と「1日前」だけにする
+  function updateAlarmOptions() {
+    var sel = $('schedAlarm');
+    var allDay = !$('schedTime').value;
+    var cur = sel.value;
+    if (sel.options.length && !sel.disabled && sel.getAttribute('data-allday') === 'false') lastTimedAlarm = cur;
+    sel.innerHTML = '';
+    ALARM_OPTIONS.forEach(function (o) {
+      if (allDay && ALLDAY_ALARMS.indexOf(o.value) < 0) return;
+      var op = document.createElement('option');
+      op.value = (o.value === null) ? '' : String(o.value);
+      op.textContent = o.label;
+      sel.appendChild(op);
+    });
+    var want = allDay ? cur : (sel.getAttribute('data-allday') === 'true' ? lastTimedAlarm : cur);
+    var ok = Array.prototype.some.call(sel.options, function (op) { return op.value === want; });
+    sel.value = ok ? want : (allDay ? '' : '10');
+    sel.setAttribute('data-allday', allDay ? 'true' : 'false');
+  }
+
+  // 録音の全文から確認画面を開く。文字がなければ開かずに false
+  function openScheduleSheet(raw) {
+    raw = String(raw || '');
+    if (raw.trim()) setText('stRaw', raw);
+    var text = cutAtEndWord(raw).text;
+    if (!text.replace(/[\s　、。,.，．！？!?]/g, '')) {
+      showNotice('文字が認識されませんでした');
+      return false;
+    }
+    var p = parseSchedule(text, new Date());
+    sheetRaw = raw;
+    $('schedRaw').textContent = '認識結果：' + text.trim();
+    $('schedDate').value = p.date || '';
+    $('schedTime').value = p.time || '';
+    $('schedTitle').value = p.title;
+    $('schedErr').textContent = '';
+    var sel = $('schedAlarm');
+    sel.innerHTML = '';
+    sel.removeAttribute('data-allday');
+    lastTimedAlarm = '10';
+    updateAlarmOptions();
+    sel.value = p.time ? '10' : '';  // 初期値：10分前（終日なら通知なし）
+    $('schedSheet').hidden = false;
+    return true;
+  }
+
+  function closeScheduleSheet() {
+    $('schedSheet').hidden = true;
+    sheetRaw = '';
+    clearDraft();
+  }
+
+  $('schedTime').addEventListener('input', updateAlarmOptions);
+  $('schedTime').addEventListener('change', updateAlarmOptions);
+  $('schedAllDay').addEventListener('click', function () {
+    $('schedTime').value = '';
+    updateAlarmOptions();
+  });
+
+  $('schedSave').addEventListener('click', function () {
+    var date = $('schedDate').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      $('schedErr').textContent = '日付を入れてください';
+      return;
+    }
+    var time = $('schedTime').value || null;
+    if (time) time = time.slice(0, 5);
+    var a = $('schedAlarm').value;
+    var nowMs = Date.now();
+    var item = {
+      id: nowMs.toString(36) + Math.random().toString(36).slice(2, 7),
+      date: date,
+      time: time,
+      title: $('schedTitle').value.trim(),
+      raw: sheetRaw,
+      alarm: (a === '') ? null : +a,
+      createdAtMs: nowMs
+    };
+    var list = loadSchedules();
+    list.push(item);
+    if (!saveSchedules(list)) return;
+    closeScheduleSheet();
+    showNotice('予定を保存しました', true);
+    renderSchedules();
+  });
+
+  $('schedCancel').addEventListener('click', function () {
+    closeScheduleSheet();
+    showNotice('予定は保存しませんでした', true);
+  });
+
+  // .ics を作り、ダウンロードの形で端末に渡す
+  function addToCalendar(s) {
+    var blob = new Blob([buildICS(s, new Date())], { type: 'text/calendar;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'schedule_' + s.date + '.ics';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function deleteSchedule(id) {
+    if (!window.confirm('この予定を削除しますか？')) return;
+    saveSchedules(loadSchedules().filter(function (s) { return s.id !== id; }));
+    renderSchedules();
+  }
+
+  // 日付と時刻の近い順（終日の予定は、その日の先頭）
+  function renderSchedules() {
+    var list = loadSchedules().slice().sort(function (a, b) {
+      var ka = (a.date || '') + ' ' + (a.time || '');
+      var kb = (b.date || '') + ' ' + (b.time || '');
+      if (ka !== kb) return ka < kb ? -1 : 1;
+      return (a.createdAtMs || 0) - (b.createdAtMs || 0);
+    });
+    schedListEl.innerHTML = '';
+    if (list.length === 0) {
+      var li0 = document.createElement('li');
+      li0.className = 'empty';
+      li0.textContent = '予定はまだありません';
+      schedListEl.appendChild(li0);
+      return;
+    }
+    list.forEach(function (s) {
+      var li = document.createElement('li');
+      li.className = 'memo sched';
+
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var badge = document.createElement('span');
+      badge.className = 'badge sched';
+      badge.textContent = '予定';
+      var when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = whenLabel(s);
+      meta.appendChild(badge);
+      meta.appendChild(when);
+
+      var body = document.createElement('div');
+      body.className = 'body';
+      body.textContent = s.title || '（内容なし）';
+
+      var alarm = document.createElement('div');
+      alarm.className = 'alarm';
+      alarm.textContent = '通知：' + alarmLabel(s.alarm === undefined ? null : s.alarm);
+
+      var raw = document.createElement('div');
+      raw.className = 'raw';
+      raw.textContent = '元の認識結果：' + (s.raw || '');
+
+      var actions = document.createElement('div');
+      actions.className = 'actions';
+      var cal = document.createElement('button');
+      cal.type = 'button';
+      cal.className = 'cal';
+      cal.textContent = 'カレンダーに追加';
+      cal.addEventListener('click', function () { addToCalendar(s); });
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '削除';
+      del.addEventListener('click', function () { deleteSchedule(s.id); });
+      actions.appendChild(cal);
+      actions.appendChild(del);
+
+      li.appendChild(meta);
+      li.appendChild(body);
+      li.appendChild(alarm);
+      li.appendChild(raw);
+      li.appendChild(actions);
+      schedListEl.appendChild(li);
+    });
+  }
 
   // ---------- 画面の点灯維持 ----------
   function requestWakeLock() {
@@ -930,8 +1425,14 @@ function organize(type, text) {
     setText('stState', '終了');
     showNotice('');
 
-    var saved = saveFromRaw(s.mode, raw);
-    clearDraft();
+    var saved = false;
+    if (s.mode === '予定') {
+      // 予定は確認画面を出し、保存ボタンを押すまで保存しない（下書きもそれまで残す）
+      if (!openScheduleSheet(raw)) clearDraft();
+    } else {
+      saved = saveFromRaw(s.mode, raw);
+      clearDraft();
+    }
     if (opts.message) {
       showNotice(opts.message);
     } else if (saved) {
@@ -973,6 +1474,7 @@ function organize(type, text) {
   updateStatus();
   showDraftBox();
   render();
+  renderSchedules();
 })();
 </script>
 </body>
