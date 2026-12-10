@@ -235,6 +235,59 @@
   .memo.sched .alarm { font-size: 13px; color: var(--sub); margin-bottom: 2px; }
   .memo button.cal { flex: 1; color: #fff; background: var(--sched); border-color: var(--sched); }
 
+  /* 予定の表示（一覧・週・月） */
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 8px; }
+  .sec-head .sec-title { margin: 0; }
+  .voice-btn {
+    min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 999px;
+    border: 1px solid var(--sched); background: var(--card); color: var(--sched);
+    touch-action: manipulation;
+  }
+  .voice-btn.listening { background: var(--rec); border-color: var(--rec); color: #fff; }
+  .voice-btn:disabled { color: #aeaeb2; border-color: var(--line); }
+  .vtabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .vtab {
+    flex: 1; min-height: 44px; font-size: 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  .vtab.active { background: var(--sched); border-color: var(--sched); color: #fff; font-weight: bold; }
+  .voice-msg {
+    margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; font-size: 14px;
+    background: #eef6ff; border: 1px solid #b9d8ff; color: #0b4a8f; white-space: pre-line;
+  }
+  .voice-msg.ng { background: #fff3f2; border-color: #ffc9c5; color: #a1170d; }
+  .range-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 10px; font-size: 15px; font-weight: bold;
+  }
+  .range-bar button, .cal-nav button {
+    min-height: 44px; padding: 0 12px; font-size: 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); flex: 0 0 auto;
+  }
+  .cal-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .cal-label { flex: 1; text-align: center; font-weight: bold; font-size: 15px; }
+  .day-head { font-weight: bold; font-size: 15px; margin: 4px 0 6px; }
+  .wday { margin-bottom: 12px; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; }
+  .wday.today { border: 2px solid var(--sched); background: #eef7ee; }
+  .wday .list { margin-top: 4px; }
+  .wday .memo:last-child { margin-bottom: 0; }
+  .none-text { color: #aeaeb2; font-size: 14px; padding: 2px 0 4px; }
+  .mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-bottom: 12px; }
+  .mgrid .wk { text-align: center; font-size: 12px; color: var(--sub); padding: 2px 0; }
+  .mcell {
+    position: relative; min-width: 0; min-height: 48px; padding: 4px 0 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+    font-size: 16px; color: var(--text); font-family: inherit;
+  }
+  .mcell.blank { visibility: hidden; }
+  .mcell.today { background: #eef7ee; border: 2px solid var(--sched); font-weight: bold; }
+  .mcell.sel { background: var(--sched); border-color: var(--sched); color: #fff; }
+  .mcell .dot {
+    position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px;
+    border-radius: 50%; background: var(--sched);
+  }
+  .mcell.sel .dot { background: #fff; }
+
   /* 予定の確認画面 */
   .sheet {
     position: fixed; inset: 0; z-index: 10;
@@ -311,8 +364,43 @@
 </section>
 
 <!-- 予定の一覧（メモとは別に保存・表示する） -->
-<h2 class="sec-title">予定</h2>
-<ul id="schedList" class="list"></ul>
+<div class="sec-head">
+  <h2 class="sec-title">予定</h2>
+  <button id="btnVoiceView" class="voice-btn" type="button">声で表示</button>
+</div>
+<nav class="vtabs" aria-label="予定の表示">
+  <button class="vtab active" data-view="list" type="button">一覧</button>
+  <button class="vtab" data-view="week" type="button">週</button>
+  <button class="vtab" data-view="month" type="button">月</button>
+</nav>
+<div id="voiceViewMsg" class="voice-msg" role="status" hidden></div>
+<div id="schedListView">
+  <div id="rangeBar" class="range-bar" hidden>
+    <span id="rangeLabel"></span>
+    <button id="rangeClear" type="button">すべて表示に戻す</button>
+  </div>
+  <ul id="schedList" class="list"></ul>
+</div>
+<div id="schedWeekView" hidden>
+  <div class="cal-nav">
+    <button id="weekPrev" type="button">前</button>
+    <span id="weekLabel" class="cal-label"></span>
+    <button id="weekToday" type="button">今日</button>
+    <button id="weekNext" type="button">次</button>
+  </div>
+  <div id="weekBody"></div>
+</div>
+<div id="schedMonthView" hidden>
+  <div class="cal-nav">
+    <button id="monthPrev" type="button">前</button>
+    <span id="monthLabel" class="cal-label"></span>
+    <button id="monthToday" type="button">今日</button>
+    <button id="monthNext" type="button">次</button>
+  </div>
+  <div id="monthGrid" class="mgrid"></div>
+  <div id="monthDayLabel" class="day-head"></div>
+  <ul id="monthDayList" class="list"></ul>
+</div>
 
 <!-- 予定の確認画面（保存ボタンを押すまで保存しない） -->
 <div id="schedSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="schedHead" hidden>
@@ -348,7 +436,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.4.0（2026-12-10）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.5.0（2026-12-10）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -361,7 +449,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.4.0（2026-12-10）</div>
+<div class="version">俺日記 v0.5.0（2026-12-10）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -511,9 +599,9 @@ function parseSchedule(text, now) {
   // ---- 日付 ----
   var dateByWeekday = false;
   if ((m = take(/来週の?([月火水木金土日])曜日?/))) {
-    // 来週の月曜日〜日曜日のうち、その曜日
-    var nextMonday = addDays(today, 7 - (dow + 6) % 7);
-    date = addDays(nextMonday, (WEEK_CHARS.indexOf(m[1]) + 6) % 7);
+    // 週は日曜始まり。来週の日曜日〜土曜日のうち、その曜日（日0、月1、…、土6）
+    var nextSunday = addDays(today, 7 - dow);
+    date = addDays(nextSunday, WEEK_CHARS.indexOf(m[1]));
     dateByWeekday = true;
   } else if (take(/今日|本日/)) {
     date = today;
@@ -648,6 +736,99 @@ function buildICS(s, now) {
   lines.push('END:VEVENT');
   lines.push('END:VCALENDAR');
   return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+
+// ---------- 予定の表示（週・月・範囲） ----------
+// 日付は Date か 'YYYY-MM-DD' で受け取り、'YYYY-MM-DD' で返す
+
+function toDay(x) {
+  if (x instanceof Date) return new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  var p = String(x).split('-');
+  return new Date(+p[0], +p[1] - 1, +p[2]);
+}
+
+// その日を含む週の日曜日
+function weekStart(x) {
+  var d = toDay(x);
+  return fmtDate(addDays(d, -d.getDay()));
+}
+
+// その週の日曜〜土曜の7日分
+function weekDays(x) {
+  var s = toDay(weekStart(x));
+  var out = [];
+  for (var i = 0; i < 7; i++) out.push(fmtDate(addDays(s, i)));
+  return out;
+}
+
+// 日曜始まりのカレンダー用の配列。週ごとに7つの枠（その月でない枠は null）
+function monthGrid(year, month) {
+  var first = new Date(year, month - 1, 1).getDay();
+  var days = new Date(year, month, 0).getDate();
+  var cells = [];
+  var i;
+  for (i = 0; i < first; i++) cells.push(null);
+  for (i = 1; i <= days; i++) cells.push(i);
+  while (cells.length % 7) cells.push(null);
+  var weeks = [];
+  for (i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+// 日付と時刻の近い順（終日はその日の先頭）。同じなら保存した順
+function sortSchedules(list) {
+  return list.slice().sort(function (a, b) {
+    var ka = (a.date || '') + ' ' + (a.time || '');
+    var kb = (b.date || '') + ' ' + (b.time || '');
+    if (ka !== kb) return ka < kb ? -1 : 1;
+    return (a.createdAtMs || 0) - (b.createdAtMs || 0);
+  });
+}
+
+function schedulesOn(list, ymd) {
+  return sortSchedules(list.filter(function (s) { return s.date === ymd; }));
+}
+
+// 開始日と終了日を含む
+function schedulesInRange(list, start, end) {
+  return sortSchedules(list.filter(function (s) { return s.date >= start && s.date <= end; }));
+}
+
+// n か月後の同じ日。その日がない月は、その月の末日
+function addMonthsClamp(x, n) {
+  var d = toDay(x);
+  var t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  var last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  return fmtDate(new Date(t.getFullYear(), t.getMonth(), Math.min(d.getDate(), last)));
+}
+
+// 声で話した表示の指示を読み取る（ルールだけ）
+function parseViewCommand(text, now) {
+  now = now || new Date();
+  var today = toDay(now);
+  var t = String(text || '')
+    .replace(/[\s　]+/g, '')
+    .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/(1|一)[ヶヵケカかヵ]月/g, '1か月')
+    .replace(/ひと月|ひとつき/g, '1か月');
+  if (!t) return null;
+  if (/(^|[^0-9])1か月/.test(t)) {
+    return { kind: 'range1m', start: fmtDate(today), end: addMonthsClamp(today, 1) };
+  }
+  var mm = t.match(/今月|来月|先月/);
+  if (mm) {
+    var off = (mm[0] === '来月') ? 1 : (mm[0] === '先月') ? -1 : 0;
+    var md = new Date(today.getFullYear(), today.getMonth() + off, 1);
+    return { kind: 'month', year: md.getFullYear(), month: md.getMonth() + 1 };
+  }
+  var p = parseSchedule(t, now);
+  if (p.date) return { kind: 'day', date: p.date };
+  var wm = t.match(/今週|来週|先週/);
+  if (wm) {
+    var woff = (wm[0] === '来週') ? 7 : (wm[0] === '先週') ? -7 : 0;
+    return { kind: 'week', anchor: fmtDate(addDays(today, woff)) };
+  }
+  return null;
 }
 /* PURE-END */
 
@@ -1145,23 +1326,8 @@ function buildICS(s, now) {
     renderSchedules();
   }
 
-  // 日付と時刻の近い順（終日の予定は、その日の先頭）
-  function renderSchedules() {
-    var list = loadSchedules().slice().sort(function (a, b) {
-      var ka = (a.date || '') + ' ' + (a.time || '');
-      var kb = (b.date || '') + ' ' + (b.time || '');
-      if (ka !== kb) return ka < kb ? -1 : 1;
-      return (a.createdAtMs || 0) - (b.createdAtMs || 0);
-    });
-    schedListEl.innerHTML = '';
-    if (list.length === 0) {
-      var li0 = document.createElement('li');
-      li0.className = 'empty';
-      li0.textContent = '予定はまだありません';
-      schedListEl.appendChild(li0);
-      return;
-    }
-    list.forEach(function (s) {
+  // 予定1件のカード（一覧・週・月の日の一覧で共通）
+  function buildSchedCard(s) {
       var li = document.createElement('li');
       li.className = 'memo sched';
 
@@ -1208,9 +1374,260 @@ function buildICS(s, now) {
       li.appendChild(alarm);
       li.appendChild(raw);
       li.appendChild(actions);
-      schedListEl.appendChild(li);
+      return li;
+  }
+
+  // ---------- 予定の表示（一覧・週・月）。保存データは読むだけ ----------
+  var viewMode = 'list';        // 'list' | 'week' | 'month'
+  var listRange = null;         // 一覧の表示範囲 { start, end }。null は全部
+  var weekAnchor = null;        // 週表示の基準の日（'YYYY-MM-DD'）
+  var monthY = null, monthM = null, monthSel = null;  // 月表示の年・月・選んでいる日
+
+  function todayStr() { return fmtDate(new Date()); }
+
+  // 'YYYY-MM-DD' を「12月10日（木）」にする
+  function dayLabel(ymd, noWeek) {
+    var d = toDay(ymd);
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日' + (noWeek ? '' : '（' + WEEK_CHARS.charAt(d.getDay()) + '）');
+  }
+
+  function appendCards(ul, list, emptyText) {
+    ul.innerHTML = '';
+    if (list.length === 0) {
+      var li0 = document.createElement('li');
+      li0.className = emptyText === '予定なし' ? 'none-text' : 'empty';
+      li0.textContent = emptyText;
+      ul.appendChild(li0);
+      return;
+    }
+    list.forEach(function (s) { ul.appendChild(buildSchedCard(s)); });
+  }
+
+  function renderListView(all) {
+    if (listRange) {
+      $('rangeLabel').textContent = '表示：' + (listRange.start === listRange.end
+        ? dayLabel(listRange.start)
+        : dayLabel(listRange.start, true) + '〜' + dayLabel(listRange.end, true));
+      $('rangeBar').hidden = false;
+      appendCards(schedListEl, schedulesInRange(all, listRange.start, listRange.end), '予定なし');
+    } else {
+      $('rangeBar').hidden = true;
+      appendCards(schedListEl, sortSchedules(all), '予定はまだありません');
+    }
+  }
+
+  function renderWeekView(all) {
+    if (!weekAnchor) weekAnchor = todayStr();
+    var days = weekDays(weekAnchor);
+    var today = todayStr();
+    $('weekLabel').textContent = dayLabel(days[0]) + '〜' + dayLabel(days[6]);
+    var body = $('weekBody');
+    body.innerHTML = '';
+    days.forEach(function (ymd) {
+      var box = document.createElement('div');
+      box.className = 'wday' + (ymd === today ? ' today' : '');
+      box.setAttribute('data-date', ymd);
+      var head = document.createElement('div');
+      head.className = 'day-head';
+      head.textContent = dayLabel(ymd) + (ymd === today ? '　今日' : '');
+      var ul = document.createElement('ul');
+      ul.className = 'list';
+      appendCards(ul, schedulesOn(all, ymd), '予定なし');
+      box.appendChild(head);
+      box.appendChild(ul);
+      body.appendChild(box);
     });
   }
+
+  function openMonth(y, m) {
+    monthY = y; monthM = m;
+    var now = new Date();
+    monthSel = (y === now.getFullYear() && m === now.getMonth() + 1)
+      ? todayStr() : y + '-' + pad2(m) + '-01';
+  }
+
+  function renderMonthView(all) {
+    if (monthY === null) { var n = new Date(); openMonth(n.getFullYear(), n.getMonth() + 1); }
+    var today = todayStr();
+    $('monthLabel').textContent = monthY + '年' + monthM + '月';
+    var grid = $('monthGrid');
+    grid.innerHTML = '';
+    for (var w = 0; w < 7; w++) {
+      var h = document.createElement('div');
+      h.className = 'wk';
+      h.textContent = WEEK_CHARS.charAt(w);
+      grid.appendChild(h);
+    }
+    monthGrid(monthY, monthM).forEach(function (week) {
+      week.forEach(function (d) {
+        var cell = document.createElement('button');
+        cell.type = 'button';
+        if (d === null) {
+          cell.className = 'mcell blank';
+          cell.disabled = true;
+          cell.setAttribute('aria-hidden', 'true');
+          grid.appendChild(cell);
+          return;
+        }
+        var ymd = monthY + '-' + pad2(monthM) + '-' + pad2(d);
+        cell.className = 'mcell' + (ymd === today ? ' today' : '') + (ymd === monthSel ? ' sel' : '');
+        cell.setAttribute('data-date', ymd);
+        cell.textContent = String(d);
+        if (schedulesOn(all, ymd).length) {
+          var dot = document.createElement('span');
+          dot.className = 'dot';
+          cell.appendChild(dot);
+          cell.setAttribute('aria-label', d + '日（予定あり）');
+        }
+        cell.addEventListener('click', function () { monthSel = ymd; renderSchedules(); });
+        grid.appendChild(cell);
+      });
+    });
+    $('monthDayLabel').textContent = dayLabel(monthSel);
+    appendCards($('monthDayList'), schedulesOn(all, monthSel), '予定なし');
+  }
+
+  // いま開いている表示を描き直す（保存・削除のあとにも呼ぶ）
+  function renderSchedules() {
+    var all = loadSchedules();
+    $('schedListView').hidden = viewMode !== 'list';
+    $('schedWeekView').hidden = viewMode !== 'week';
+    $('schedMonthView').hidden = viewMode !== 'month';
+    Array.prototype.forEach.call(document.querySelectorAll('.vtab'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === viewMode);
+    });
+    if (viewMode === 'week') renderWeekView(all);
+    else if (viewMode === 'month') renderMonthView(all);
+    else renderListView(all);
+  }
+
+  function setView(mode) {
+    viewMode = mode;
+    renderSchedules();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.vtab'), function (b) {
+    b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
+  });
+  $('rangeClear').addEventListener('click', function () { listRange = null; renderSchedules(); });
+  $('weekPrev').addEventListener('click', function () { weekAnchor = fmtDate(addDays(toDay(weekAnchor || todayStr()), -7)); renderSchedules(); });
+  $('weekNext').addEventListener('click', function () { weekAnchor = fmtDate(addDays(toDay(weekAnchor || todayStr()), 7)); renderSchedules(); });
+  $('weekToday').addEventListener('click', function () { weekAnchor = todayStr(); renderSchedules(); });
+  function shiftMonth(n) {
+    var d = new Date(monthY, monthM - 1 + n, 1);
+    openMonth(d.getFullYear(), d.getMonth() + 1);
+    renderSchedules();
+  }
+  $('monthPrev').addEventListener('click', function () { shiftMonth(-1); });
+  $('monthNext').addEventListener('click', function () { shiftMonth(1); });
+  $('monthToday').addEventListener('click', function () { var n = new Date(); openMonth(n.getFullYear(), n.getMonth() + 1); renderSchedules(); });
+
+  // parseViewCommand の結果で表示を切り替える
+  function applyViewCommand(cmd) {
+    if (cmd.kind === 'week') {
+      weekAnchor = cmd.anchor;
+      setView('week');
+    } else if (cmd.kind === 'month') {
+      openMonth(cmd.year, cmd.month);
+      setView('month');
+    } else if (cmd.kind === 'range1m') {
+      listRange = { start: cmd.start, end: cmd.end };
+      setView('list');
+    } else if (cmd.kind === 'day') {
+      listRange = { start: cmd.date, end: cmd.date };
+      setView('list');
+    }
+  }
+
+  // ---------- 声で表示（表示を切り替えるだけ。メモ・予定・下書きには保存しない） ----------
+  // 録音の仕組み（自動再開・録音終わり・無音・下書き）とは別の、短い処理として作る
+  var VOICE_VIEW_TIMEOUT = 10000;
+  var voiceRec = null;    // 聞き取り中の音声認識
+  var voiceTimer = null;
+
+  function voiceMsg(text, ng) {
+    var el = $('voiceViewMsg');
+    el.textContent = text;
+    el.classList.toggle('ng', !!ng);
+    el.hidden = !text;
+  }
+
+  function updateVoiceButton() {
+    var b = $('btnVoiceView');
+    b.classList.toggle('listening', !!voiceRec);
+    b.textContent = voiceRec ? '聞き取り中…（タップで中止）' : '声で表示';
+    b.disabled = !SR || !!session;
+  }
+
+  // 聞き取りを終える。text があれば読み取って表示を切り替える
+  function finishVoiceView(text, failMsg) {
+    if (!voiceRec) return;
+    var r = voiceRec;
+    voiceRec = null;
+    clearTimeout(voiceTimer);
+    voiceTimer = null;
+    try { r.abort(); } catch (e) {}
+    updateVoiceButton();
+    updateButtons();
+    if (text === null) {
+      if (failMsg) voiceMsg(failMsg, true);
+      return;
+    }
+    var cmd = parseViewCommand(text, new Date());
+    if (cmd) {
+      voiceMsg('認識結果：「' + text + '」');
+      applyViewCommand(cmd);
+    } else {
+      voiceMsg('認識結果：「' + text + '」\n読み取れませんでした。タブか、前／次／今日で操作してください', true);
+    }
+  }
+
+  function startVoiceView() {
+    var r = new SR();
+    r.lang = 'ja-JP';
+    r.continuous = false;
+    r.interimResults = false;
+    r.onresult = function (e) {
+      if (r !== voiceRec) return;
+      for (var i = 0; i < e.results.length; i++) {
+        if (e.results[i].isFinal) {
+          var t = String(e.results[i][0].transcript || '').trim();
+          if (t) { finishVoiceView(t); return; }
+        }
+      }
+    };
+    r.onerror = function (e) {
+      if (r !== voiceRec) return;
+      var name = e.error || 'unknown';
+      if (name === 'no-speech' || name === 'aborted') finishVoiceView(null, '聞き取れませんでした');
+      else finishVoiceView(null, '音声認識でエラーが発生しました（' + name + '）');
+    };
+    r.onend = function () {
+      if (r !== voiceRec) return;
+      finishVoiceView(null, '聞き取れませんでした');
+    };
+    voiceRec = r;
+    voiceMsg('');
+    try {
+      r.start();
+    } catch (e) {
+      voiceRec = null;
+      voiceMsg('音声認識を開始できませんでした：' + (e.message || e.name), true);
+      updateVoiceButton();
+      return;
+    }
+    voiceTimer = setTimeout(function () {
+      if (voiceRec === r) finishVoiceView(null, '聞き取れませんでした');
+    }, VOICE_VIEW_TIMEOUT);
+    updateVoiceButton();
+    updateButtons();
+  }
+
+  $('btnVoiceView').addEventListener('click', function () {
+    if (!SR || session) return;
+    if (voiceRec) { finishVoiceView(null, '中止しました'); return; }
+    startVoiceView();
+  });
 
   // ---------- 画面の点灯維持 ----------
   function requestWakeLock() {
@@ -1238,7 +1655,8 @@ function buildICS(s, now) {
       var mode = btn.getAttribute('data-mode');
       var active = !!session && session.mode === mode;
       btn.classList.toggle('recording', active);
-      btn.disabled = !SR || (!!session && !active);
+      // 「声で表示」の聞き取り中も押せなくする
+      btn.disabled = !SR || (!!session && !active) || !!voiceRec;
       // 録音中は押したボタンだけを残し、ほかは隠す
       btn.hidden = !!session && !active;
       var label = btn.querySelector('.label');
@@ -1251,6 +1669,8 @@ function buildICS(s, now) {
         if (sub) sub.textContent = (mode === '合言葉') ? 'タップで停止' : 'タップで録音';
       }
     });
+    // 録音中は「声で表示」を押せなくする
+    updateVoiceButton();
   }
 
   function updateStatus() {
@@ -1447,7 +1867,7 @@ function buildICS(s, now) {
 
   recButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      if (!SR) return;
+      if (!SR || voiceRec) return;
       var mode = btn.getAttribute('data-mode');
       if (session) {
         if (session.mode === mode) finishRecording('ボタン');
