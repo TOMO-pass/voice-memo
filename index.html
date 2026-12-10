@@ -200,7 +200,42 @@
   .badge.sched { background: var(--sched); }
   .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
   /* 「　・」で始まる項目：折り返した2行目以降を「・」の次の文字にそろえる（ぶら下げインデント） */
-  .memo .body .item { padding-left: 2em; text-indent: -2em; }
+  .memo .body .item, .sum-body .item { padding-left: 2em; text-indent: -2em; }
+
+  /* まとめ */
+  details.summary {
+    margin-top: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 14px;
+  }
+  details.summary > summary {
+    font-size: 17px; font-weight: bold; cursor: pointer;
+    min-height: 32px; display: flex; align-items: center;
+  }
+  .sum-tabs { display: flex; gap: 6px; margin-top: 10px; }
+  .stab {
+    flex: 1; min-height: 44px; font-size: 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  }
+  .stab.active { background: var(--text); border-color: var(--text); color: #fff; font-weight: bold; }
+  .sum-count { margin-top: 10px; font-size: 14px; color: var(--sub); }
+  .sum-view { margin-top: 8px; }
+  .sum-day { margin-bottom: 14px; }
+  .sum-date { font-weight: bold; font-size: 16px; margin-bottom: 4px; }
+  .sum-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid #ececf0; }
+  .sum-time { color: var(--sub); font-size: 15px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .sum-body { font-size: 16px; min-width: 0; word-break: break-all; white-space: pre-wrap; }
+  .sum-empty { color: var(--sub); text-align: center; padding: 16px 0; }
+  .sum-copy-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .sum-copy-row button {
+    min-height: 44px; padding: 0 22px; font-size: 16px; border-radius: 10px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: bold;
+  }
+  .sum-copy-row button:disabled { background: #c7c7cc; border-color: #c7c7cc; }
+  .sum-copy-msg { font-size: 14px; color: var(--ok); font-weight: bold; }
+  .sum-copy-msg.ng { color: var(--ng); }
   .memo .raw { font-size: 13px; color: var(--sub); word-break: break-all; }
   .memo .actions { display: flex; gap: 8px; margin-top: 10px; }
   .memo select, .memo button {
@@ -432,11 +467,32 @@
 </nav>
 <ul id="list" class="list"></ul>
 
+<!-- まとめ（保存済みのメモを日付ごとに並べて表示する。開いたときに描く） -->
+<details id="sumBox" class="summary">
+  <summary>まとめ（日付ごとに並べる）</summary>
+  <div class="sum-tabs" id="sumTypeTabs">
+    <button class="stab active" data-type="日記" type="button">日記</button>
+    <button class="stab" data-type="アイデア" type="button">アイデア</button>
+    <button class="stab" data-type="小説" type="button">小説</button>
+  </div>
+  <div class="sum-tabs" id="sumRangeTabs">
+    <button class="stab active" data-range="week" type="button">今週</button>
+    <button class="stab" data-range="month" type="button">今月</button>
+    <button class="stab" data-range="all" type="button">すべて</button>
+  </div>
+  <div id="sumCount" class="sum-count"></div>
+  <div id="sumView" class="sum-view" aria-readonly="true"></div>
+  <div class="sum-copy-row">
+    <button id="sumCopy" type="button">コピー</button>
+    <span id="sumCopyMsg" class="sum-copy-msg" role="status"></span>
+  </div>
+</details>
+
 <!-- 動作確認パネル -->
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.5.1（2026-12-10）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.6.0（2026-12-10）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -449,7 +505,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.5.1（2026-12-10）</div>
+<div class="version">俺日記 v0.6.0（2026-12-10）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -835,6 +891,76 @@ function parseViewCommand(text, now) {
   }
   return null;
 }
+
+// ---------- まとめ（保存済みのメモを日付ごとに並べる。書き換えや要約はしない） ----------
+// 日付の境目の時刻（0＝午前0時）。将来変えるときはここを変える
+var DAY_START_HOUR = 0;
+
+// メモを日付ごと・時刻の順にまとめる
+// range：'week'（今日を含む日曜〜土曜）／'month'（今日を含む月）／'all'
+// 日付は (createdAtMs − dayStartHour時間) の日付。時刻の表示は実際の時刻
+// 戻り値：{ groups: [{ date, items: [{ id, time, body }] }], skipped: 日時のないメモの数 }
+function groupMemosByDate(memos, type, range, now, dayStartHour) {
+  now = now || new Date();
+  var shift = ((dayStartHour === undefined || dayStartHour === null) ? DAY_START_HOUR : dayStartHour) * 3600000;
+  // 「今日」も境目の時刻に合わせて決める
+  var today = toDay(new Date(now.getTime() - shift));
+  var start = null, end = null;
+  if (range === 'week') {
+    var days = weekDays(today);
+    start = days[0];
+    end = days[6];
+  } else if (range === 'month') {
+    start = fmtDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    end = fmtDate(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+  }
+  var skipped = 0;
+  var rows = [];
+  (Array.isArray(memos) ? memos : []).forEach(function (m) {
+    if (!m || m.type !== type) return;
+    var ms = m.createdAtMs;
+    if (typeof ms !== 'number' || !isFinite(ms)) { skipped++; return; }
+    var date = fmtDate(new Date(ms - shift));
+    if (start && (date < start || date > end)) return;
+    var t = new Date(ms);
+    rows.push({ date: date, ms: ms, item: { id: m.id, time: pad2(t.getHours()) + ':' + pad2(t.getMinutes()), body: String(m.body || '') } });
+  });
+  // 古い順（同じ日の中も、記録した時刻の順）
+  rows.sort(function (a, b) { return a.ms - b.ms; });
+  var groups = [];
+  rows.forEach(function (r) {
+    var g = groups[groups.length - 1];
+    if (!g || g.date !== r.date) {
+      g = { date: r.date, items: [] };
+      groups.push(g);
+    }
+    g.items.push(r.item);
+  });
+  return { groups: groups, skipped: skipped };
+}
+
+// 'YYYY-MM-DD' を「2026年12月10日（木）」にする
+function summaryDateLabel(ymd) {
+  var d = toDay(ymd);
+  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WEEK_CHARS.charAt(d.getDay()) + '）';
+}
+
+// まとめをコピー用の文字にする（最後に改行は付けない）
+function formatSummaryText(groups) {
+  return (groups || []).map(function (g) {
+    var lines = [summaryDateLabel(g.date)];
+    g.items.forEach(function (it) {
+      var body = String(it.body || '').split('\n');
+      if (body.length === 1) {
+        lines.push('　' + it.time + '　' + body[0]);
+      } else {
+        lines.push('　' + it.time);
+        body.forEach(function (s) { lines.push(s); });
+      }
+    });
+    return lines.join('\n');
+  }).join('\n\n');
+}
 /* PURE-END */
 
 (function () {
@@ -1068,7 +1194,14 @@ function parseViewCommand(text, now) {
   }
 
   // 一覧には保存済みのメモだけを出す
+  // 一覧を描き、まとめの欄が開いていれば、まとめも描き直す
+  // （保存・削除・種類の変更のあとは、必ずここを通る）
   function render() {
+    renderList();
+    renderSummaryIfOpen();
+  }
+
+  function renderList() {
     var memos = loadMemos().slice().sort(function (a, b) {
       return (b.createdAtMs || 0) - (a.createdAtMs || 0);
     });
@@ -1165,6 +1298,112 @@ function parseViewCommand(text, now) {
       if (/(^|\n)$/.test(d.textContent)) d.appendChild(document.createElement('br'));
     });
   }
+
+  // ---------- まとめ（読んで表示するだけ。保存データは変えない） ----------
+  var sumType = '日記';     // 種類のタブ（保存しない）
+  var sumRange = 'week';    // 期間のタブ（保存しない）
+  var sumText = '';         // いま表示しているまとめの、コピー用の文字
+  var sumMsgTimer = null;
+
+  function renderSummaryIfOpen() {
+    if ($('sumBox').open) renderSummary();
+  }
+
+  function renderSummary() {
+    var r = groupMemosByDate(loadMemos(), sumType, sumRange, new Date(), DAY_START_HOUR);
+    var count = 0;
+    r.groups.forEach(function (g) { count += g.items.length; });
+    $('sumCount').textContent = r.groups.length + '日分・' + count + '件' +
+      (r.skipped > 0 ? '（日時のないメモ ' + r.skipped + '件は表示していません）' : '');
+    var view = $('sumView');
+    view.innerHTML = '';
+    if (r.groups.length === 0) {
+      var em = document.createElement('div');
+      em.className = 'sum-empty';
+      em.textContent = 'この期間の' + sumType + 'はありません';
+      view.appendChild(em);
+    }
+    r.groups.forEach(function (g) {
+      var day = document.createElement('div');
+      day.className = 'sum-day';
+      var head = document.createElement('div');
+      head.className = 'sum-date';
+      head.textContent = summaryDateLabel(g.date);
+      day.appendChild(head);
+      g.items.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'sum-row';
+        var time = document.createElement('span');
+        time.className = 'sum-time';
+        time.textContent = it.time;
+        var body = document.createElement('div');
+        body.className = 'sum-body';
+        renderBody(body, it.body);
+        row.appendChild(time);
+        row.appendChild(body);
+        day.appendChild(row);
+      });
+      view.appendChild(day);
+    });
+    sumText = formatSummaryText(r.groups);
+    $('sumCopy').disabled = !sumText;
+    Array.prototype.forEach.call(document.querySelectorAll('#sumTypeTabs .stab'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-type') === sumType);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#sumRangeTabs .stab'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-range') === sumRange);
+    });
+  }
+
+  function sumCopyMsg(ok) {
+    var el = $('sumCopyMsg');
+    el.textContent = ok ? 'コピーしました' : 'コピーできませんでした';
+    el.classList.toggle('ng', !ok);
+    clearTimeout(sumMsgTimer);
+    sumMsgTimer = setTimeout(function () { el.textContent = ''; }, 3000);
+  }
+
+  // clipboard が使えないときの代用（非表示の textarea と execCommand）
+  function copyByTextarea(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    var ok = false;
+    try {
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  $('sumCopy').addEventListener('click', function () {
+    var text = sumText;
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        sumCopyMsg(true);
+      }, function () {
+        sumCopyMsg(copyByTextarea(text));
+      });
+    } else {
+      sumCopyMsg(copyByTextarea(text));
+    }
+  });
+
+  $('sumBox').addEventListener('toggle', renderSummaryIfOpen);
+  Array.prototype.forEach.call(document.querySelectorAll('#sumTypeTabs .stab'), function (b) {
+    b.addEventListener('click', function () { sumType = b.getAttribute('data-type'); renderSummary(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#sumRangeTabs .stab'), function (b) {
+    b.addEventListener('click', function () { sumRange = b.getAttribute('data-range'); renderSummary(); });
+  });
 
   function changeType(id, type) {
     var memos = loadMemos();
