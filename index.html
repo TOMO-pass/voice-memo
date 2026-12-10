@@ -436,7 +436,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.5.0（2026-12-10）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.5.1（2026-12-10）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -449,7 +449,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.5.0（2026-12-10）</div>
+<div class="version">俺日記 v0.5.1（2026-12-10）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -602,6 +602,11 @@ function parseSchedule(text, now) {
     // 週は日曜始まり。来週の日曜日〜土曜日のうち、その曜日（日0、月1、…、土6）
     var nextSunday = addDays(today, 7 - dow);
     date = addDays(nextSunday, WEEK_CHARS.indexOf(m[1]));
+    dateByWeekday = true;
+  } else if ((m = take(/(今週|先週)の?([月火水木金土日])曜日?/))) {
+    // 今週（今日を含む日曜〜土曜）／先週（その7日前）の、その曜日。過去の日付でもそのまま使う
+    var thisSunday = addDays(today, -dow);
+    date = addDays(thisSunday, (m[1] === '先週' ? -7 : 0) + WEEK_CHARS.indexOf(m[2]));
     dateByWeekday = true;
   } else if (take(/今日|本日/)) {
     date = today;
