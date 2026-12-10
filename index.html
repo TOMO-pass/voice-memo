@@ -195,6 +195,8 @@
   .badge.novel { background: var(--novel); }
   .badge.none { background: #8e8e93; }
   .memo .body { font-size: 18px; margin: 8px 0; word-break: break-all; white-space: pre-wrap; }
+  /* 「　・」で始まる項目：折り返した2行目以降を「・」の次の文字にそろえる（ぶら下げインデント） */
+  .memo .body .item { padding-left: 2em; text-indent: -2em; }
   .memo .raw { font-size: 13px; color: var(--sub); word-break: break-all; }
   .memo .actions { display: flex; gap: 8px; margin-top: 10px; }
   .memo select, .memo button {
@@ -276,7 +278,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.3（2026-12-04）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.3.1（2026-12-10）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -289,7 +291,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.3（2026-12-04）</div>
+<div class="version">俺日記 v0.3.1（2026-12-10）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -625,7 +627,7 @@ function organize(type, text) {
 
       var body = document.createElement('div');
       body.className = 'body';
-      body.textContent = m.body || '（本文なし）';
+      renderBody(body, m.body || '（本文なし）');
 
       var raw = document.createElement('div');
       raw.className = 'raw';
@@ -657,6 +659,38 @@ function organize(type, text) {
       li.appendChild(raw);
       li.appendChild(actions);
       listEl.appendChild(li);
+    });
+  }
+
+  // 一覧の本文を表示する（見た目だけ。保存する文字は変えない）
+  // 「　・」で始まる行は1行ずつ項目として、ぶら下げインデントで並べる
+  // それ以外の行は、続けてまとめて今までどおり表示する
+  var ITEM_RE = /^　・/;
+  function renderBody(el, text) {
+    var lines = String(text).split('\n');
+    if (!lines.some(function (s) { return ITEM_RE.test(s); })) {
+      el.textContent = text;
+      return;
+    }
+    var plain = null;
+    lines.forEach(function (s) {
+      if (ITEM_RE.test(s)) {
+        plain = null;
+        var item = document.createElement('div');
+        item.className = 'item';
+        item.textContent = s;
+        el.appendChild(item);
+      } else if (plain) {
+        plain.textContent += '\n' + s;
+      } else {
+        plain = document.createElement('div');
+        plain.textContent = s;
+        el.appendChild(plain);
+      }
+    });
+    // 空行（空のまとまりや、末尾の改行）は高さが出ないので、1行分の高さを持たせる
+    Array.prototype.forEach.call(el.children, function (d) {
+      if (/(^|\n)$/.test(d.textContent)) d.appendChild(document.createElement('br'));
     });
   }
 
