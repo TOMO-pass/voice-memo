@@ -61,6 +61,7 @@
   .status dt { color: var(--sub); font-size: 14px; }
   .status dd { margin: 0; font-size: 15px; word-break: break-all; }
   .status dd.ua { font-size: 12px; color: var(--sub); }
+  .status dd.miclog { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .yes { color: var(--ok); font-weight: bold; }
   .no { color: var(--ng); font-weight: bold; }
   .err { color: var(--ng); font-weight: bold; }
@@ -504,7 +505,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.1（2026-12-12）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.2（2026-12-12）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -513,11 +514,12 @@
     <dt>最後の終了理由</dt><dd id="stEndReason">-</dd>
     <dt>直近のエラー</dt><dd id="stError">なし</dd>
     <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
+    <dt>マイクのイベント履歴</dt><dd id="stMicLog" class="miclog">（まだありません）</dd>
     <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.7.1（2026-12-12）</div>
+<div class="version">俺日記 v0.7.2（2026-12-12）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -1039,6 +1041,90 @@ function formatSummaryText(groups) {
     if (!name) { el.textContent = 'なし'; el.className = ''; return; }
     el.textContent = name;
     el.className = 'err';
+  }
+
+  // ---------- マイク（録音と「声で表示」で共有） ----------
+  // イベント履歴：起きた順に最大12件。画面に出すだけで保存しない
+  var MIC_LOG_MAX = 12;
+  var MIC_RELEASE_TIMEOUT = 3000;   // stop() のあと onend を待つ最長の時間
+  var MIC_BUSY_MS = 2000;           // 「マイクを準備中です」を出しておく時間
+  var MIC_BUSY_TEXT = 'マイクを準備中です。1〜2秒待ってから、もう一度押してください。';
+  var micLogLines = [];
+  var micRelease = null;            // 解放待ち { r, src, timer }。null なら待っていない
+  var micEnded = (typeof WeakSet === 'function') ? new WeakSet() : null;  // onend が来た認識
+
+  function micTime() {
+    var d = new Date();
+    var p3 = function (n) { return ('00' + n).slice(-3); };
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+  }
+  function micLog(src, text) {
+    micLogLines.push(micTime() + ' ' + src + '：' + text);
+    while (micLogLines.length > MIC_LOG_MAX) micLogLines.shift();
+    var el = document.getElementById('stMicLog');
+    if (el) el.textContent = micLogLines.join('\n');
+  }
+  // 認識の細かいイベントを履歴に残す（onstart・onresult・onend・onerror は各処理の中で残す）
+  function micWatch(r, src) {
+    r.onaudiostart = function () { micLog(src, 'onaudiostart'); };
+    r.onsoundstart = function () { micLog(src, 'onsoundstart'); };
+    r.onspeechstart = function () { micLog(src, 'onspeechstart'); };
+  }
+  function micStart(r, src) {
+    micLog(src, 'start() を呼んだ');
+    r.start();
+  }
+  // onend が来たら呼ぶ（解放待ちならそこで終える）
+  function micOnEnd(r, src) {
+    micLog(src, 'onend');
+    if (micEnded) micEnded.add(r);
+    if (micRelease && micRelease.r === r) {
+      clearTimeout(micRelease.timer);
+      micRelease = null;
+      micLog(src, '解放待ち終了');
+    }
+  }
+  // 認識を stop() で止め、onend が来るまで（最長3秒）を「解放待ち」にする
+  function micStop(r, src) {
+    if (!r) return;
+    if (micEnded && micEnded.has(r)) return;   // すでに終わっている（onend の中から止めた場合など）
+    if (micRelease) {
+      // 前の解放待ちが残っていれば打ち切る（通常は起きない）
+      var old = micRelease;
+      clearTimeout(old.timer);
+      micRelease = null;
+      micLog(old.src, 'abort() を呼んだ');
+      try { old.r.abort(); } catch (e) {}
+      micLog(old.src, '解放待ち終了（次の停止のため打ち切り）');
+    }
+    micLog(src, 'stop() を呼んだ');
+    try {
+      r.stop();
+    } catch (e) {
+      micLog(src, 'abort() を呼んだ');
+      try { r.abort(); } catch (e2) {}
+      return;
+    }
+    var rel = { r: r, src: src, timer: null };
+    rel.timer = setTimeout(function () {
+      if (micRelease !== rel) return;
+      micRelease = null;
+      micLog(src, 'abort() を呼んだ');
+      try { r.abort(); } catch (e) {}
+      micLog(src, '解放待ち終了（安全タイマー3秒）');
+    }, MIC_RELEASE_TIMEOUT);
+    micRelease = rel;
+    micLog(src, '解放待ち開始');
+  }
+  var micBusyTimers = {};
+  // 解放待ちなら true を返し、メッセージを2秒出す。show(text) で出し、show('') で消す
+  // key は出す場所（'rec'：上の通知、'voice'：「声で表示」の下）。場所ごとに消す時刻を持つ
+  function micBusy(key, show) {
+    if (!micRelease) return false;
+    show(MIC_BUSY_TEXT);
+    clearTimeout(micBusyTimers[key]);
+    micBusyTimers[key] = setTimeout(function () { show(''); }, MIC_BUSY_MS);
+    return true;
   }
 
   function showNotice(msg, info) {
@@ -1882,7 +1968,7 @@ function formatSummaryText(groups) {
     voiceRec = null;
     clearTimeout(voiceTimer);
     voiceTimer = null;
-    try { r.abort(); } catch (e) {}
+    micStop(r, '声');
     updateVoiceButton();
     updateButtons();
     if (text === null) {
@@ -1903,7 +1989,11 @@ function formatSummaryText(groups) {
     r.lang = 'ja-JP';
     r.continuous = false;
     r.interimResults = false;
+    var gotResult = false;
+    micWatch(r, '声');
+    r.onstart = function () { micLog('声', 'onstart'); };
     r.onresult = function (e) {
+      if (!gotResult) { gotResult = true; micLog('声', '最初の onresult'); }
       if (r !== voiceRec) return;
       for (var i = 0; i < e.results.length; i++) {
         if (e.results[i].isFinal) {
@@ -1913,19 +2003,21 @@ function formatSummaryText(groups) {
       }
     };
     r.onerror = function (e) {
+      micLog('声', 'onerror（' + (e.error || 'unknown') + '）');
       if (r !== voiceRec) return;
       var name = e.error || 'unknown';
       if (name === 'no-speech' || name === 'aborted') finishVoiceView(null, '聞き取れませんでした');
       else finishVoiceView(null, '音声認識でエラーが発生しました（' + name + '）');
     };
     r.onend = function () {
+      micOnEnd(r, '声');
       if (r !== voiceRec) return;
       finishVoiceView(null, '聞き取れませんでした');
     };
     voiceRec = r;
     voiceMsg('');
     try {
-      r.start();
+      micStart(r, '声');
     } catch (e) {
       voiceRec = null;
       voiceMsg('音声認識を開始できませんでした：' + (e.message || e.name), true);
@@ -1942,6 +2034,7 @@ function formatSummaryText(groups) {
   $('btnVoiceView').addEventListener('click', function () {
     if (!SR || session) return;
     if (voiceRec) { finishVoiceView(null, '中止しました'); return; }
+    if (micBusy('voice', function (t) { if (t) voiceMsg(t, true); else if ($('voiceViewMsg').textContent === MIC_BUSY_TEXT) voiceMsg(''); })) return;
     startVoiceView();
   });
 
@@ -2008,13 +2101,17 @@ function formatSummaryText(groups) {
     r.lang = 'ja-JP';
     r.continuous = true;
     r.interimResults = true;
+    var gotResult = false;
+    micWatch(r, '録音');
 
     r.onstart = function () {
+      micLog('録音', 'onstart');
       if (r !== recognition) return;
       setText('stState', '認識中');
     };
 
     r.onresult = function (e) {
+      if (!gotResult) { gotResult = true; micLog('録音', '最初の onresult'); }
       if (r !== recognition || !session) return;
       var finals = [];
       var interims = [];
@@ -2035,6 +2132,7 @@ function formatSummaryText(groups) {
     };
 
     r.onerror = function (e) {
+      micLog('録音', 'onerror（' + (e.error || 'unknown') + '）');
       if (r !== recognition) return;
       var name = e.error || 'unknown';
       setError(name);
@@ -2050,6 +2148,7 @@ function formatSummaryText(groups) {
     };
 
     r.onend = function () {
+      micOnEnd(r, '録音');
       if (r !== recognition) return;
       setText('stState', '終了');
       if (!session) return;
@@ -2088,7 +2187,7 @@ function formatSummaryText(groups) {
       updateStatus();
       recognition = createRecognition();
       try {
-        recognition.start();
+        micStart(recognition, '録音');
       } catch (e) {
         setError(e.name || 'restart-failed');
         scheduleRestart();
@@ -2118,7 +2217,7 @@ function formatSummaryText(groups) {
 
     recognition = createRecognition();
     try {
-      recognition.start();
+      micStart(recognition, '録音');
     } catch (e) {
       setError(e.name || 'start-failed');
       showNotice('音声認識を開始できませんでした：' + (e.message || e.name));
@@ -2154,7 +2253,7 @@ function formatSummaryText(groups) {
     clearInterval(s.silenceTimer);
     var r = recognition;
     recognition = null; // 古いインスタンスのイベントは無視される
-    if (r) { try { r.abort(); } catch (e) {} }
+    if (r) micStop(r, '録音');
     releaseWakeLock();
 
     setText('stEndReason', reason);
@@ -2189,6 +2288,7 @@ function formatSummaryText(groups) {
         if (session.mode === mode) finishRecording('ボタン');
         return;
       }
+      if (micBusy('rec', function (t) { if (t) showNotice(t); else if (noticeEl.textContent === MIC_BUSY_TEXT) showNotice(''); })) return;
       startRecording(mode);
     });
   });
