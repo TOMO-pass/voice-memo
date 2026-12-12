@@ -310,18 +310,22 @@
   .mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-bottom: 12px; }
   .mgrid .wk { text-align: center; font-size: 12px; color: var(--sub); padding: 2px 0; }
   .mcell {
-    position: relative; min-width: 0; min-height: 48px; padding: 4px 0 12px;
+    position: relative; min-width: 0; min-height: 60px; padding: 3px 2px 4px;
     border: 1px solid var(--line); border-radius: 8px; background: var(--card);
     font-size: 16px; color: var(--text); font-family: inherit;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+    overflow: hidden;
   }
+  .mcell .mday { display: block; text-align: center; line-height: 1.2; }
   .mcell.blank { visibility: hidden; }
   .mcell.today { background: #eef7ee; border: 2px solid var(--sched); font-weight: bold; }
   .mcell.sel { background: var(--sched); border-color: var(--sched); color: #fff; }
-  .mcell .dot {
-    position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px;
-    border-radius: 50%; background: var(--sched);
+  .mcell .mtitle {
+    display: block; min-width: 0; font-size: 11px; line-height: 1.3; font-weight: normal;
+    white-space: nowrap; overflow: hidden; text-align: left; color: var(--text);
   }
-  .mcell.sel .dot { background: #fff; }
+  .mcell .mmore { color: var(--sub); }
+  .mcell.sel .mtitle { color: #fff; }
 
   /* 予定の確認画面 */
   .sheet {
@@ -492,7 +496,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.6.0（2026-12-10）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.0（2026-12-12）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -505,7 +509,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.6.0（2026-12-10）</div>
+<div class="version">俺日記 v0.7.0（2026-12-12）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -848,6 +852,17 @@ function sortSchedules(list) {
 
 function schedulesOn(list, ymd) {
   return sortSchedules(list.filter(function (s) { return s.date === ymd; }));
+}
+
+// 月表示のマス目に出す文字。予定（schedulesOn の並び）の最初の2件の題名を3文字まで。
+// 3件以上なら more に残りの件数。文字数はサロゲートペアを1文字として数える
+function monthCellLabels(daySchedules) {
+  var list = daySchedules || [];
+  var items = list.slice(0, 2).map(function (s) {
+    var t = String((s && s.title) || '').trim();
+    return t ? Array.from(t).slice(0, 3).join('') : '予定';
+  });
+  return { items: items, more: Math.max(0, list.length - 2) };
 }
 
 // 開始日と終了日を含む
@@ -1716,11 +1731,25 @@ function formatSummaryText(groups) {
         var ymd = monthY + '-' + pad2(monthM) + '-' + pad2(d);
         cell.className = 'mcell' + (ymd === today ? ' today' : '') + (ymd === monthSel ? ' sel' : '');
         cell.setAttribute('data-date', ymd);
-        cell.textContent = String(d);
-        if (schedulesOn(all, ymd).length) {
-          var dot = document.createElement('span');
-          dot.className = 'dot';
-          cell.appendChild(dot);
+        var num = document.createElement('span');
+        num.className = 'mday';
+        num.textContent = String(d);
+        cell.appendChild(num);
+        var daySch = schedulesOn(all, ymd);
+        if (daySch.length) {
+          var lab = monthCellLabels(daySch);
+          lab.items.forEach(function (t) {
+            var ln = document.createElement('span');
+            ln.className = 'mtitle';
+            ln.textContent = t;
+            cell.appendChild(ln);
+          });
+          if (lab.more > 0) {
+            var mr = document.createElement('span');
+            mr.className = 'mtitle mmore';
+            mr.textContent = 'ほか' + lab.more + '件';
+            cell.appendChild(mr);
+          }
           cell.setAttribute('aria-label', d + '日（予定あり）');
         }
         cell.addEventListener('click', function () { monthSel = ymd; renderSchedules(); });
