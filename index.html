@@ -300,6 +300,11 @@
     border: 1px solid var(--line); background: var(--card); color: var(--text); flex: 0 0 auto;
   }
   .cal-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .order-bar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+  .order-bar button {
+    min-height: 44px; max-width: 100%; padding: 0 12px; font-size: 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
   .cal-label { flex: 1; text-align: center; font-weight: bold; font-size: 15px; }
   .day-head { font-weight: bold; font-size: 15px; margin: 4px 0 6px; }
   .wday { margin-bottom: 12px; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; }
@@ -414,6 +419,9 @@
 </nav>
 <div id="voiceViewMsg" class="voice-msg" role="status" hidden></div>
 <div id="schedListView">
+  <div class="order-bar">
+    <button id="dayOrderBtn" type="button">同じ日の並び：遅い順</button>
+  </div>
   <div id="rangeBar" class="range-bar" hidden>
     <span id="rangeLabel"></span>
     <button id="rangeClear" type="button">すべて表示に戻す</button>
@@ -496,7 +504,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.0（2026-12-12）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.1（2026-12-12）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -509,7 +517,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.7.0（2026-12-12）</div>
+<div class="version">俺日記 v0.7.1（2026-12-12）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -863,6 +871,25 @@ function monthCellLabels(daySchedules) {
     return t ? Array.from(t).slice(0, 3).join('') : '予定';
   });
   return { items: items, more: Math.max(0, list.length - 2) };
+}
+
+// 「一覧」の並び。日付は遠い順（先の日付が上）。
+// 同じ日の中は dayOrder で決める：
+//   'early'：終日が先頭、そのあと時刻の早い順。同じ時刻は登録の早い順
+//   'late' ：'early' の同じ日の中の並びをそのまま逆にしたもの（終日はいちばん下）
+// 'early' 以外の値は 'late' として扱う。元の配列は変えない
+function normalizeDayOrder(v) {
+  return v === 'early' ? 'early' : 'late';
+}
+function sortSchedulesForList(list, dayOrder) {
+  var sign = normalizeDayOrder(dayOrder) === 'early' ? 1 : -1;
+  return list.slice().sort(function (a, b) {
+    var da = a.date || '', db = b.date || '';
+    if (da !== db) return da > db ? -1 : 1;
+    var ta = a.time || '', tb = b.time || '';
+    if (ta !== tb) return (ta < tb ? -1 : 1) * sign;
+    return ((a.createdAtMs || 0) - (b.createdAtMs || 0)) * sign;
+  });
 }
 
 // 開始日と終了日を含む
@@ -1662,16 +1689,27 @@ function formatSummaryText(groups) {
     list.forEach(function (s) { ul.appendChild(buildSchedCard(s)); });
   }
 
+  // 一覧の「同じ日の並び」の設定（'late' | 'early'）
+  var DAY_ORDER_KEY = 'voiceScheduleDayOrder';
+  function loadDayOrder() {
+    try { return normalizeDayOrder(localStorage.getItem(DAY_ORDER_KEY)); } catch (e) { return 'late'; }
+  }
+  function saveDayOrder(v) {
+    try { localStorage.setItem(DAY_ORDER_KEY, v); } catch (e) {}
+  }
+  var dayOrder = loadDayOrder();
+
   function renderListView(all) {
+    $('dayOrderBtn').textContent = '同じ日の並び：' + (dayOrder === 'early' ? '早い順' : '遅い順');
     if (listRange) {
       $('rangeLabel').textContent = '表示：' + (listRange.start === listRange.end
         ? dayLabel(listRange.start)
         : dayLabel(listRange.start, true) + '〜' + dayLabel(listRange.end, true));
       $('rangeBar').hidden = false;
-      appendCards(schedListEl, schedulesInRange(all, listRange.start, listRange.end), '予定なし');
+      appendCards(schedListEl, sortSchedulesForList(schedulesInRange(all, listRange.start, listRange.end), dayOrder), '予定なし');
     } else {
       $('rangeBar').hidden = true;
-      appendCards(schedListEl, sortSchedules(all), '予定はまだありません');
+      appendCards(schedListEl, sortSchedulesForList(all, dayOrder), '予定はまだありません');
     }
   }
 
@@ -1781,6 +1819,11 @@ function formatSummaryText(groups) {
 
   Array.prototype.forEach.call(document.querySelectorAll('.vtab'), function (b) {
     b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
+  });
+  $('dayOrderBtn').addEventListener('click', function () {
+    dayOrder = dayOrder === 'early' ? 'late' : 'early';
+    saveDayOrder(dayOrder);
+    renderSchedules();
   });
   $('rangeClear').addEventListener('click', function () { listRange = null; renderSchedules(); });
   $('weekPrev').addEventListener('click', function () { weekAnchor = fmtDate(addDays(toDay(weekAnchor || todayStr()), -7)); renderSchedules(); });
