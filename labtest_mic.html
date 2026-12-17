@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マイク試験（検証用）v1</title>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; font-size: 18px; line-height: 1.5; margin: 0; padding: 12px; background: #f6f6f4; color: #222; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  h2 { font-size: 18px; margin: 18px 0 6px; }
+  .modes label { display: block; font-size: 18px; padding: 12px; margin: 6px 0; background: #fff; border: 2px solid #ccc; border-radius: 10px; }
+  .modes input { transform: scale(1.4); margin-right: 10px; }
+  button { font-size: 18px; border-radius: 10px; border: 0; padding: 12px 16px; }
+  #btnRec { display: block; width: 100%; font-size: 22px; padding: 22px 10px; margin: 14px 0 6px; background: #1f6feb; color: #fff; font-weight: bold; }
+  #btnRec.recording { background: #d73a49; }
+  #btnRec.stopping { background: #888; }
+  #btnRec:disabled { background: #aaa; }
+  #btnClearLog { background: #ddd; color: #222; margin-top: 6px; }
+  #status { font-size: 16px; color: #555; min-height: 1.5em; }
+  #notice { font-size: 18px; color: #b00020; font-weight: bold; min-height: 1.5em; white-space: pre-wrap; }
+  .box { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px; font-size: 16px; white-space: pre-wrap; word-break: break-all; min-height: 2em; }
+  #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; }
+  #interim { color: #888; }
+  #memo div { padding: 2px 0; }
+  #memo .none { color: #b00020; font-weight: bold; font-size: 20px; }
+</style>
+</head>
+<body>
+<h1>マイク試験（検証用）v1</h1>
+<p id="notice"></p>
+
+<div class="modes" id="modes">
+  <label><input type="radio" name="mode" value="A" checked>A. 毎回新しく作る（今の本体と同じ）</label>
+  <label><input type="radio" name="mode" value="B">B. 毎回 iframe ごと作り直す</label>
+  <label><input type="radio" name="mode" value="C">C. 1つの認識を使い回す</label>
+</div>
+
+<button id="btnRec" type="button">録音テスト</button>
+<div id="status">待機中</div>
+
+<h2>認識結果</h2>
+<div class="box" id="resultBox"><span id="final"></span><span id="interim"></span></div>
+
+<h2>結果メモ</h2>
+<div class="box" id="memo"></div>
+
+<h2>ログ</h2>
+<button id="btnClearLog" type="button">ログを消す</button>
+<div class="box" id="log"></div>
+
+<script>
+(function () {
+  'use strict';
+  var LOG_MAX = 40;
+  var AUTO_STOP_MS = 60000;      // 録音開始から60秒で stop()
+  var END_WAIT_MS = 5000;        // stop() のあと onend が来ないときの打ち切り
+
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $('btnRec'), statusEl = $('status'), noticeEl = $('notice');
+  var finalEl = $('final'), interimEl = $('interim'), memoEl = $('memo'), logEl = $('log');
+
+  var logs = [];
+  var trialNo = 0;        // ページを開いてからの通算
+  var cur = null;         // 録音中の1回分
+  var sharedRec = null;   // 方式C で使い回す認識
+  var tickTimer = null;
+
+  function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
+  function now() {
+    var d = new Date();
+    return pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2) + '.' + pad(d.getMilliseconds(), 3);
+  }
+  function log(mode, text) {
+    logs.push(now() + ' [' + mode + '] ' + text);
+    while (logs.length > LOG_MAX) logs.shift();
+    logEl.textContent = logs.join('\n');
+  }
+  function logErr(mode, where, e) {
+    log(mode, '例外（' + where + '）：' + (e && e.name ? e.name : 'Error') + ': ' + (e && e.message ? e.message : String(e)));
+  }
+  function notice(t) { noticeEl.textContent = t; }
+
+  function selectedMode() {
+    var r = document.querySelectorAll('input[name="mode"]');
+    for (var i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+    return 'A';
+  }
+  function setModesDisabled(dis) {
+    var r = document.querySelectorAll('input[name="mode"]');
+    for (var i = 0; i < r.length; i++) r[i].disabled = dis;
+  }
+  function setButton(state) {
+    btn.classList.remove('recording', 'stopping');
+    if (state === 'rec') { btn.textContent = '録音中（タップで停止）'; btn.classList.add('recording'); }
+    else if (state === 'stopping') { btn.textContent = '停止中…（onend を待っています）'; btn.classList.add('stopping'); }
+    else { btn.textContent = '録音テスト'; }
+  }
+
+  function setup(rec) {
+    rec.lang = 'ja-JP';
+    rec.continuous = true;
+    rec.interimResults = true;
+  }
+
+  // 認識の各イベントを、この1回分（s）に結びつける
+  function attach(s) {
+    var rec = s.rec, m = s.mode;
+    rec.onstart = function () { if (cur !== s) return; log(m, 'onstart'); };
+    rec.onaudiostart = function () { if (cur !== s) return; log(m, 'onaudiostart'); };
+    rec.onsoundstart = function () { if (cur !== s) return; log(m, 'onsoundstart'); };
+    rec.onspeechstart = function () { if (cur !== s) return; log(m, 'onspeechstart'); };
+    rec.onresult = function (ev) {
+      if (cur !== s) return;
+      s.results++;
+      log(m, 'onresult（' + s.results + '回目' + (s.results === 1 ? '・★最初' : '') + '）');
+      var fin = '', mid = '';
+      var list = ev.results;
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i][0] ? list[i][0].transcript : '';
+        if (list[i].isFinal) fin += t; else mid += t;
+      }
+      s.finalText = fin; s.interimText = mid;
+      finalEl.textContent = fin; interimEl.textContent = mid;
+      var norm = (fin + mid).replace(/[\s、。，．,.！？!?・「」]/g, '');
+      if (!s.stopCalled && norm.indexOf('録音終わり') >= 0) callStop(s, '録音終わり');
+    };
+    rec.onerror = function (ev) { if (cur !== s) return; log(m, 'onerror：' + (ev && ev.error ? ev.error : '(不明)')); };
+    rec.onend = function () { if (cur !== s) return; log(m, 'onend'); finish(s); };
+  }
+
+  function callStop(s, why) {
+    if (s.stopCalled) return;
+    s.stopCalled = true;
+    log(s.mode, 'stop() を呼んだ（' + why + '）');
+    try { s.rec.stop(); } catch (e) { logErr(s.mode, 'stop', e); }
+    setButton('stopping');
+    statusEl.textContent = '停止中（onend 待ち）';
+    s.endTimer = setTimeout(function () {
+      if (cur !== s) return;
+      log(s.mode, 'onend が' + (END_WAIT_MS / 1000) + '秒来ないため、終了扱いにした');
+      finish(s);
+    }, END_WAIT_MS);
+  }
+
+  // 1回分の終わり：結果メモ・iframe の片付け・表示を戻す
+  function finish(s) {
+    if (cur !== s) return;
+    cur = null;
+    clearTimeout(s.endTimer);
+    clearInterval(tickTimer); tickTimer = null;
+    if (s.rec && s.mode !== 'C') {
+      s.rec.onstart = s.rec.onaudiostart = s.rec.onsoundstart = s.rec.onspeechstart = null;
+      s.rec.onresult = s.rec.onerror = s.rec.onend = null;
+    }
+    s.rec = null; // A・B は参照を捨てる（C は sharedRec に残る）
+    if (s.iframe) {
+      try { s.iframe.remove(); log(s.mode, 'iframe を取り除いた'); } catch (e) { logErr(s.mode, 'iframe の取り除き', e); }
+      s.iframe = null;
+    }
+    var n = (s.finalText + s.interimText).replace(/\s/g, '').length;
+    var line = document.createElement('div');
+    if (n === 0) {
+      line.className = 'none';
+      line.textContent = s.no + '回目 ' + s.mode + ' 反応なし' + (s.startFailed ? '（開始できず）' : '');
+    } else {
+      line.textContent = s.no + '回目 ' + s.mode + ' ' + n + '文字';
+    }
+    memoEl.appendChild(line);
+    setButton('idle');
+    setModesDisabled(false);
+    statusEl.textContent = '待機中';
+  }
+
+  function begin() {
+    var mode = selectedMode();
+    notice('');
+    trialNo++;
+    var s = { no: trialNo, mode: mode, rec: null, iframe: null, finalText: '', interimText: '',
+              results: 0, stopCalled: false, startFailed: false, startedAt: Date.now(), endTimer: null };
+    cur = s;
+    finalEl.textContent = ''; interimEl.textContent = '';
+    setButton('rec');
+    setModesDisabled(true);
+    statusEl.textContent = s.no + '回目 方式' + mode + ' 録音中 0秒';
+
+    // ここから start() まで、非同期の待ちを入れない（タップの許可が切れないように）
+    try {
+      if (mode === 'A') {
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        s.rec = new SR();
+        setup(s.rec);
+      } else if (mode === 'B') {
+        var fr = document.createElement('iframe');
+        fr.setAttribute('allow', 'microphone');
+        fr.setAttribute('aria-hidden', 'true');
+        fr.tabIndex = -1;
+        fr.style.cssText = 'position:fixed;left:-200px;top:0;width:0;height:0;border:0;';
+        document.body.appendChild(fr);
+        s.iframe = fr;
+        log(mode, 'iframe を作った');
+        var w = fr.contentWindow;
+        var FSR = w && (w.webkitSpeechRecognition || w.SpeechRecognition);
+        if (!FSR) {
+          notice('この方式は使えません（iframe の中に webkitSpeechRecognition がありません）');
+          log(mode, 'この方式は使えません：contentWindow.webkitSpeechRecognition が無い');
+          s.startFailed = true;
+          finish(s);
+          return;
+        }
+        s.rec = new FSR();
+        setup(s.rec);
+      } else {
+        if (!sharedRec) {
+          var SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
+          sharedRec = new SR2();
+          setup(sharedRec);
+          log(mode, '使い回す認識を新しく作った');
+        }
+        s.rec = sharedRec;
+      }
+      attach(s);
+      log(mode, 'start() を呼んだ');
+      s.rec.start();
+    } catch (e) {
+      logErr(mode, 'start', e);
+      s.startFailed = true;
+      finish(s);
+      return;
+    }
+
+    tickTimer = setInterval(function () {
+      if (cur !== s) return;
+      var ms = Date.now() - s.startedAt;
+      if (!s.stopCalled) statusEl.textContent = s.no + '回目 方式' + s.mode + ' 録音中 ' + Math.floor(ms / 1000) + '秒';
+      if (!s.stopCalled && ms >= AUTO_STOP_MS) callStop(s, '60秒');
+    }, 250);
+  }
+
+  btn.addEventListener('click', function () {
+    if (!cur) { begin(); return; }
+    if (!cur.stopCalled) callStop(cur, 'ボタン');
+    // stop() 済みで onend 待ちのときは、何もしない
+  });
+
+  $('btnClearLog').addEventListener('click', function () { logs = []; logEl.textContent = ''; });
+
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    notice('このブラウザは音声認識に対応していません');
+    btn.disabled = true;
+    setModesDisabled(true);
+    statusEl.textContent = '使えません';
+  }
+})();
+</script>
+</body>
+</html>
