@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>マイク試験（検証用）v1</title>
+<title>マイク試験（検証用）v2</title>
 <style>
   body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; font-size: 18px; line-height: 1.5; margin: 0; padding: 12px; background: #f6f6f4; color: #222; }
   h1 { font-size: 22px; margin: 4px 0 12px; }
@@ -26,13 +26,15 @@
 </style>
 </head>
 <body>
-<h1>マイク試験（検証用）v1</h1>
+<h1>マイク試験（検証用）v2</h1>
 <p id="notice"></p>
 
 <div class="modes" id="modes">
   <label><input type="radio" name="mode" value="A" checked>A. 毎回新しく作る（今の本体と同じ）</label>
   <label><input type="radio" name="mode" value="B">B. 毎回 iframe ごと作り直す</label>
   <label><input type="radio" name="mode" value="C">C. 1つの認識を使い回す</label>
+  <label><input type="radio" name="mode" value="D">D. 録音のたびにマイクを開いて閉じてから始める</label>
+  <label><input type="radio" name="mode" value="E">E. マイクを開きっぱなしにして録音する</label>
 </div>
 
 <button id="btnRec" type="button">録音テスト</button>
@@ -54,6 +56,7 @@
   var LOG_MAX = 40;
   var AUTO_STOP_MS = 60000;      // 録音開始から60秒で stop()
   var END_WAIT_MS = 5000;        // stop() のあと onend が来ないときの打ち切り
+  var D_WAIT_MS = 300;           // 方式D：マイクを閉じてから start() までの待ち
 
   var $ = function (id) { return document.getElementById(id); };
   var btn = $('btnRec'), statusEl = $('status'), noticeEl = $('notice');
@@ -64,6 +67,7 @@
   var cur = null;         // 録音中の1回分
   var sharedRec = null;   // 方式C で使い回す認識
   var tickTimer = null;
+  var heldStream = null;  // 方式E で開きっぱなしにしているマイク
 
   function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
   function now() {
@@ -131,6 +135,7 @@
   function callStop(s, why) {
     if (s.stopCalled) return;
     s.stopCalled = true;
+    if (!s.rec) { log(s.mode, '準備中に停止した（' + why + '）'); finish(s); return; }
     log(s.mode, 'stop() を呼んだ（' + why + '）');
     try { s.rec.stop(); } catch (e) { logErr(s.mode, 'stop', e); }
     setButton('stopping');
@@ -209,6 +214,10 @@
         }
         s.rec = new FSR();
         setup(s.rec);
+      } else if (mode === 'D' || mode === 'E') {
+        startTick(s);   // 先に時計を動かす（prepareMic の中ですぐ終わることもあるため）
+        prepareMic(s);
+        return;
       } else {
         if (!sharedRec) {
           var SR2 = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -228,6 +237,91 @@
       return;
     }
 
+    startTick(s);
+  }
+
+  function errName(e) { return (e && e.name ? e.name : 'Error'); }
+  function newWebkitRec() {
+    var SR = window.webkitSpeechRecognition || window.SpeechRecognition;
+    var r = new SR();
+    setup(r);
+    return r;
+  }
+  function stopTracks(stream) {
+    try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* 閉じられないときは何もしない */ }
+  }
+  function streamAlive(stream) {
+    try { return stream.getAudioTracks().some(function (t) { return t.readyState === 'live'; }); } catch (e) { return false; }
+  }
+  function releaseHeld(why) {
+    if (!heldStream) return;
+    stopTracks(heldStream);
+    heldStream = null;
+    log('E', 'マイクを閉じた（' + why + '）');
+  }
+
+  // 方式D・E：新しい認識を作って start()（失敗したら、名前をログと画面に出す）
+  function startNow(s) {
+    if (cur !== s) return;
+    if (s.stopCalled) return;
+    try {
+      s.rec = newWebkitRec();
+      attach(s);
+      log(s.mode, 'start()を呼んだ');
+      s.rec.start();
+    } catch (e) {
+      logErr(s.mode, 'start', e);
+      notice('start() に失敗しました：' + errName(e));
+      s.startFailed = true;
+      finish(s);
+    }
+  }
+  function micFailed(s, e) {
+    log(s.mode, 'getUserMedia 失敗：' + errName(e) + ': ' + (e && e.message ? e.message : ''));
+    notice('マイクを開けませんでした：' + errName(e));
+    s.startFailed = true;
+    finish(s);
+  }
+  function openMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      var e = new Error('navigator.mediaDevices.getUserMedia がありません');
+      e.name = 'NotSupportedError';
+      return Promise.reject(e);
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+
+  function prepareMic(s) {
+    if (s.mode === 'D') {
+      openMic().then(function (stream) {
+        log('D', 'マイクを開いた');
+        stopTracks(stream);
+        log('D', 'マイクを閉じた');
+        if (cur !== s || s.stopCalled) return;
+        setTimeout(function () {
+          if (cur !== s || s.stopCalled) return;
+          log('D', D_WAIT_MS + 'ms待った');
+          startNow(s);
+        }, D_WAIT_MS);
+      }, function (e) { if (cur === s) micFailed(s, e); });
+      return;
+    }
+    // 方式E
+    if (heldStream && streamAlive(heldStream)) {
+      log('E', '保持中のマイクを使う');
+      startNow(s); // 待ちを入れずに、同じ流れの中で start()
+      return;
+    }
+    if (heldStream) { log('E', '保持中のマイクが切れていたので、開き直す'); stopTracks(heldStream); heldStream = null; }
+    openMic().then(function (stream) {
+      if (cur !== s || s.stopCalled || selectedMode() !== 'E') { stopTracks(stream); log('E', 'マイクを閉じた（開く前に停止された）'); return; }
+      heldStream = stream;
+      log('E', 'マイクを開いた（保持）');
+      startNow(s);
+    }, function (e) { if (cur === s) micFailed(s, e); });
+  }
+
+  function startTick(s) {
     tickTimer = setInterval(function () {
       if (cur !== s) return;
       var ms = Date.now() - s.startedAt;
@@ -241,6 +335,13 @@
     if (!cur.stopCalled) callStop(cur, 'ボタン');
     // stop() 済みで onend 待ちのときは、何もしない
   });
+
+  // 方式を切り替えたら、方式E で保持しているマイクを閉じる
+  var radios = document.querySelectorAll('input[name="mode"]');
+  for (var i = 0; i < radios.length; i++) {
+    radios[i].addEventListener('change', function () { if (heldStream) releaseHeld('方式の切り替え'); });
+  }
+  window.addEventListener('pagehide', function () { if (heldStream) releaseHeld('ページを閉じる'); });
 
   $('btnClearLog').addEventListener('click', function () { logs = []; logEl.textContent = ''; });
 
