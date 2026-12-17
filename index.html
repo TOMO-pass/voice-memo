@@ -505,7 +505,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.2（2026-12-12）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.3（2026-12-17）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -514,12 +514,13 @@
     <dt>最後の終了理由</dt><dd id="stEndReason">-</dd>
     <dt>直近のエラー</dt><dd id="stError">なし</dd>
     <dt>直近の認識結果</dt><dd id="stRaw">（まだありません）</dd>
+    <dt>マイク</dt><dd id="stMicHold">閉じている</dd>
     <dt>マイクのイベント履歴</dt><dd id="stMicLog" class="miclog">（まだありません）</dd>
     <dt>ホーム画面起動</dt><dd id="stStandalone">-</dd>
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.7.2（2026-12-12）</div>
+<div class="version">俺日記 v0.7.3（2026-12-17）</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -1120,12 +1121,118 @@ function formatSummaryText(groups) {
   // 解放待ちなら true を返し、メッセージを2秒出す。show(text) で出し、show('') で消す
   // key は出す場所（'rec'：上の通知、'voice'：「声で表示」の下）。場所ごとに消す時刻を持つ
   function micBusy(key, show) {
-    if (!micRelease) return false;
+    if (!micRelease && !micOpening) return false;
     show(MIC_BUSY_TEXT);
     clearTimeout(micBusyTimers[key]);
     micBusyTimers[key] = setTimeout(function () { show(''); }, MIC_BUSY_MS);
     return true;
   }
+
+  // ---------- マイクの保持（v0.7.3） ----------
+  // 最初の録音でマイクを開き、開いたままにする（iPhone で2回目以降が反応しない問題への対策）。
+  // 画面が見えなくなったとき・最後の録音が終わってから MIC_KEEP_MS たったときに閉じる
+  var MIC_KEEP_MS = 180000;         // 録音が終わってからマイクを開いておく時間（3分）
+  var MIC_KEEP_CHECK_MS = 1000;     // 3分たったかを調べる間隔
+  var micStream = null;             // 保持しているマイク。null なら閉じている
+  var micOpening = false;           // getUserMedia の結果を待っている間 true
+  var micHoldGiveUp = false;        // 許可されない・使えないとき true（このページでは開き直さない）
+  var micIdleSince = 0;             // 最後に録音（または「声で表示」）が終わった時刻
+  var micKeepTimer = null;
+
+  function micHoldShow(text, bad) {
+    var el = $('stMicHold');
+    el.textContent = text;
+    el.className = bad ? 'err' : '';
+  }
+  function micStopTracks(stream) {
+    try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+  }
+  function micAlive(stream) {
+    try {
+      return stream.getAudioTracks().some(function (t) { return t.readyState === 'live'; });
+    } catch (e) { return false; }
+  }
+  function micClose(reason) {
+    clearInterval(micKeepTimer);
+    micKeepTimer = null;
+    if (!micStream) return;
+    micStopTracks(micStream);
+    micStream = null;
+    micLog('マイク', 'マイクを閉じた（理由：' + reason + '）');
+    micHoldShow('閉じている');
+  }
+  // 録音中（または「声で表示」中）は閉じない。終わってから MIC_KEEP_MS たったら閉じる
+  function micKeepCheck() {
+    if (!micStream) return;
+    if (session || voiceRec || micOpening) { micIdleSince = Date.now(); return; }
+    if (Date.now() - micIdleSince >= MIC_KEEP_MS) micClose('3分たった');
+  }
+  function micIdleNow() { micIdleSince = Date.now(); }
+  function micHoldFailed(e) {
+    var name = (e && e.name) ? e.name : 'Error';
+    // 許可されない・使えないときは、このページでは開き直さない（毎回の許可の確認を避ける）
+    if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'NotSupportedError' || name === 'TypeError') micHoldGiveUp = true;
+    micLog('マイク', '保持できない（' + name + '）');
+    micHoldShow('保持できない：マイクを保持できませんでした（' + name + '）', true);
+  }
+  // 録音を始める前に呼ぶ（必ずボタンのタップ処理の中から）。
+  // 保持中なら go() をすぐ呼ぶ。閉じていれば開いてから go() を呼ぶ。開けなくても go() を呼ぶ（今までの方法で録音する）
+  function micPrepare(go) {
+    if (micStream && micAlive(micStream)) {
+      micLog('マイク', '保持中のマイクを使う');
+      micIdleNow();
+      go();
+      return;
+    }
+    if (micStream) {
+      micStopTracks(micStream);
+      micStream = null;
+      micLog('マイク', '保持中のマイクが切れていたので、開き直す');
+      micHoldShow('閉じている');
+    }
+    if (micHoldGiveUp) { go(); return; }
+    var md = navigator.mediaDevices;
+    if (!md || typeof md.getUserMedia !== 'function') {
+      var ne = new Error('getUserMedia がありません');
+      ne.name = 'NotSupportedError';
+      micHoldFailed(ne);
+      go();
+      return;
+    }
+    var p;
+    try {
+      p = md.getUserMedia({ audio: true });
+    } catch (e) {
+      micHoldFailed(e);
+      go();
+      return;
+    }
+    micOpening = true;
+    p.then(function (stream) {
+      micOpening = false;
+      if (document.visibilityState === 'hidden') {
+        // 開いている間に画面が見えなくなった：保持しない
+        micStopTracks(stream);
+        go();
+        return;
+      }
+      micStream = stream;
+      micIdleNow();
+      clearInterval(micKeepTimer);
+      micKeepTimer = setInterval(micKeepCheck, MIC_KEEP_CHECK_MS);
+      micLog('マイク', 'マイクを開いた（保持）');
+      micHoldShow('保持中');
+      go();
+    }, function (e) {
+      micOpening = false;
+      micHoldFailed(e);
+      go();
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') micClose('画面が見えなくなった');
+  });
+  window.addEventListener('pagehide', function () { micClose('画面が見えなくなった'); });
 
   function showNotice(msg, info) {
     if (msg) {
@@ -1969,6 +2076,7 @@ function formatSummaryText(groups) {
     clearTimeout(voiceTimer);
     voiceTimer = null;
     micStop(r, '声');
+    micIdleNow();
     updateVoiceButton();
     updateButtons();
     if (text === null) {
@@ -2035,7 +2143,10 @@ function formatSummaryText(groups) {
     if (!SR || session) return;
     if (voiceRec) { finishVoiceView(null, '中止しました'); return; }
     if (micBusy('voice', function (t) { if (t) voiceMsg(t, true); else if ($('voiceViewMsg').textContent === MIC_BUSY_TEXT) voiceMsg(''); })) return;
-    startVoiceView();
+    micPrepare(function () {
+      if (session || voiceRec) return;
+      startVoiceView();
+    });
   });
 
   // ---------- 画面の点灯維持 ----------
@@ -2254,6 +2365,7 @@ function formatSummaryText(groups) {
     var r = recognition;
     recognition = null; // 古いインスタンスのイベントは無視される
     if (r) micStop(r, '録音');
+    micIdleNow();
     releaseWakeLock();
 
     setText('stEndReason', reason);
@@ -2289,7 +2401,10 @@ function formatSummaryText(groups) {
         return;
       }
       if (micBusy('rec', function (t) { if (t) showNotice(t); else if (noticeEl.textContent === MIC_BUSY_TEXT) showNotice(''); })) return;
-      startRecording(mode);
+      micPrepare(function () {
+        if (session || voiceRec) return;
+        startRecording(mode);
+      });
     });
   });
 
