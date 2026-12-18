@@ -34,7 +34,8 @@
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
     font-size: 17px;
     line-height: 1.5;
-    padding: env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));
+    /* 下はバーの高さの分を空ける（実際の高さは画面の処理で合わせる） */
+    padding: env(safe-area-inset-top) 16px calc(110px + env(safe-area-inset-bottom));
     max-width: 640px;
     margin: 0 auto;
     -webkit-text-size-adjust: 100%;
@@ -99,69 +100,94 @@
   }
   .draft button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-  /* 録音ボタン */
-  .rec-area { padding: 20px 0 4px; }
-  .rec-row { display: flex; gap: 10px; }
+  /* 下のバー（録音ボタン）：画面の下に固定。iPhoneのホームバーの分だけ下を空ける */
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    background: rgba(245,245,247,.96);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 16px rgba(0,0,0,.08);
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .dock-in { max-width: 640px; margin: 0 auto; }
+  .bar-row { display: flex; gap: 5px; align-items: stretch; }
   .rec-btn {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 120px;
-    padding: 0 4px;
+    min-height: 54px;
+    padding: 0 2px;
     border: none;
-    border-radius: 20px;
+    border-radius: 14px;
     color: #fff;
-    font-size: 22px;
+    font-size: 16px;
     font-weight: bold;
-    word-break: keep-all;
-    box-shadow: 0 6px 18px rgba(0,0,0,.15);
+    white-space: nowrap;
+    overflow: hidden;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  .rec-btn small { display: block; font-size: 13px; font-weight: normal; opacity: .9; margin-top: 4px; }
   .rec-btn.diary { background: var(--diary); }
   .rec-btn.idea { background: var(--idea); }
   .rec-btn.novel { background: var(--novel); }
   .rec-btn.sched { background: var(--sched); }
-  .rec-row2 { margin-top: 10px; }
-  .rec-btn.recording { background: var(--rec); animation: pulse 1.2s infinite; font-size: 26px; }
-  .rec-btn.recording small { font-size: 15px; }
-  .rec-btn:disabled { background: #c7c7cc; box-shadow: none; cursor: not-allowed; animation: none; }
+  .rec-btn:disabled { background: #c7c7cc; cursor: not-allowed; }
+  /* 合言葉で録音：右端に小さく */
   .kw-btn {
-    display: block;
-    margin: 12px auto 0;
-    min-height: 44px;
-    padding: 0 20px;
-    border-radius: 999px;
+    flex: 0 0 auto;
+    min-height: 54px;
+    padding: 0 6px;
+    border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--card);
     color: var(--text);
-    font-size: 16px;
+    font-size: 12px;
+    white-space: nowrap;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  .kw-btn .sub { display: none; }
-  /* 合言葉で録音中は、保存先ボタンと同じ大きさで横幅いっぱいに出す */
-  .kw-btn.recording {
-    width: 100%;
-    margin-top: 0;
-    min-height: 120px;
-    border-radius: 20px;
-    background: var(--rec);
-    border-color: var(--rec);
-    color: #fff;
-    font-size: 26px;
-    font-weight: bold;
-    animation: pulse 1.2s infinite;
-  }
-  .kw-btn.recording .sub { display: block; font-size: 15px; font-weight: normal; opacity: .9; margin-top: 4px; }
+  /* 合言葉で録音中（入っているとき） */
+  .kw-btn.recording { background: var(--text); border-color: var(--text); color: #fff; font-weight: bold; }
   .kw-btn:disabled { color: #aeaeb2; cursor: not-allowed; }
+  @media (max-width: 360px) {
+    .rec-btn { font-size: 14px; }
+    .kw-btn { font-size: 11px; padding: 0 4px; }
+  }
+  /* 録音中：大きな赤い「停止して保存」と、灰色の小さな「キャンセル」 */
+  .stop-btn {
+    flex: 1 1 0; min-width: 0; min-height: 54px;
+    border: none; border-radius: 14px;
+    background: var(--rec); color: #fff;
+    font-size: 20px; font-weight: bold; white-space: nowrap;
+    animation: pulse 1.2s infinite;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .cancel-btn {
+    flex: 0 0 auto; min-height: 54px; padding: 0 12px;
+    border: 1px solid #c7c7cc; border-radius: 14px;
+    background: #e5e5ea; color: #3a3a3c;
+    font-size: 14px; white-space: nowrap;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
   @keyframes pulse {
     0% { box-shadow: 0 0 0 0 rgba(255,59,48,.5); }
-    70% { box-shadow: 0 0 0 16px rgba(255,59,48,0); }
+    70% { box-shadow: 0 0 0 10px rgba(255,59,48,0); }
     100% { box-shadow: 0 0 0 0 rgba(255,59,48,0); }
   }
-  .hint { color: var(--sub); font-size: 14px; margin-top: 8px; text-align: center; }
+  /* 録音を破棄するかの確認（ページ内） */
+  .cancel-ask {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin-bottom: 8px; padding: 8px 10px; border-radius: 12px;
+    background: #fff3f2; border: 1px solid #ffc9c5; color: #a1170d;
+    font-size: 15px; font-weight: bold;
+  }
+  .cancel-ask span { flex: 1 1 auto; }
+  .cancel-ask button {
+    min-height: 40px; padding: 0 14px; font-size: 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  .cancel-ask button.danger { background: var(--ng); border-color: var(--ng); color: #fff; font-weight: bold; }
 
   /* タブ */
   /* 5つが収まらない狭い画面では横スクロールになる */
@@ -257,11 +283,29 @@
   .live-dot { color: var(--rec); font-weight: bold; }
   .live-dot::before { content: "●"; margin-right: 4px; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .2; } }
-  .live-area { margin-top: 14px; }
-  .memo.live { margin-bottom: 0; scroll-margin: 12px; }
-  .memo.live .body { min-height: 1.5em; font-size: 20px; line-height: 1.6; }
+  /* 文字のカード：バーのすぐ上。高さは画面の約3分の1まで、超えたらカードの中でスクロール */
+  .live-area { margin-bottom: 8px; }
+  .memo.live {
+    margin-bottom: 0; padding: 8px 12px;
+    max-height: 33vh; max-height: 33dvh;
+    display: flex; flex-direction: column;
+  }
+  .memo.live .live-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 auto; }
+  .live-title { font-weight: bold; font-size: 16px; }
+  .live-title .badge { font-size: 15px; font-weight: bold; }
+  .live-title.diary { color: var(--diary); }
+  .live-title.idea { color: var(--idea); }
+  .live-title.novel { color: var(--novel); }
+  .live-title.sched { color: var(--sched); }
+  .live-title.none { color: #636366; }
+  .memo.live .body {
+    flex: 1 1 auto; min-height: 1.6em; margin: 6px 0 4px;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    font-size: 19px; line-height: 1.6;
+  }
   .memo.live .interim-text { color: #aeaeb2; }
   .memo.live .placeholder { color: var(--sub); font-size: 15px; }
+  .live-hint { flex: 0 0 auto; color: var(--sub); font-size: 12px; }
 
   .version { margin-top: 10px; text-align: center; color: #8e8e93; font-size: 12px; }
 
@@ -382,32 +426,6 @@
   </div>
 </div>
 
-<!-- 録音ボタン -->
-<section class="rec-area">
-  <div class="rec-row">
-    <button id="btnDiary" class="rec-btn diary" type="button" data-mode="日記">
-      <span class="label">日記</span><small class="sub">タップで録音</small>
-    </button>
-    <button id="btnIdea" class="rec-btn idea" type="button" data-mode="アイデア">
-      <span class="label">アイデア</span><small class="sub">タップで録音</small>
-    </button>
-    <button id="btnNovel" class="rec-btn novel" type="button" data-mode="小説">
-      <span class="label">小説</span><small class="sub">タップで録音</small>
-    </button>
-  </div>
-  <div class="rec-row rec-row2">
-    <button id="btnSchedule" class="rec-btn sched" type="button" data-mode="予定">
-      <span class="label">予定</span><small class="sub">タップで録音</small>
-    </button>
-  </div>
-  <button id="btnKeyword" class="kw-btn" type="button" data-mode="合言葉">
-    <span class="label">合言葉で録音</span><small class="sub">タップで停止</small>
-  </button>
-  <!-- 録音中のカード（録音中だけ表示） -->
-  <div id="liveArea" class="live-area" hidden></div>
-  <div class="hint">「録音終わり」と言うか、もう一度ボタンを押すと保存します</div>
-</section>
-
 <!-- 予定の一覧（メモとは別に保存・表示する） -->
 <div class="sec-head">
   <h2 class="sec-title">予定</h2>
@@ -505,7 +523,7 @@
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.7.3（2026-12-17）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.8.0（2026-12-18）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -520,7 +538,34 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.7.3（2026-12-17）</div>
+<div class="version">俺日記 v0.8.0（2026-12-18）</div>
+
+<!-- 下のバー（画面の下に常駐。録音ボタンと、録音中の文字のカード） -->
+<div id="dock" class="dock">
+  <div class="dock-in">
+    <!-- 録音中の文字のカード（録音中だけ表示） -->
+    <div id="liveArea" class="live-area" hidden></div>
+    <!-- 録音を破棄するかの確認（20文字以上のときだけ） -->
+    <div id="cancelAsk" class="cancel-ask" role="alertdialog" aria-labelledby="cancelAskText" hidden>
+      <span id="cancelAskText">録音を破棄しますか？</span>
+      <button id="cancelYes" class="danger" type="button">破棄する</button>
+      <button id="cancelNo" type="button">続ける</button>
+    </div>
+    <!-- 録音していないとき -->
+    <div id="barIdle" class="bar-row">
+      <button id="btnDiary" class="rec-btn diary" type="button" data-mode="日記"><span class="label">日記</span></button>
+      <button id="btnIdea" class="rec-btn idea" type="button" data-mode="アイデア"><span class="label">アイデア</span></button>
+      <button id="btnNovel" class="rec-btn novel" type="button" data-mode="小説"><span class="label">小説</span></button>
+      <button id="btnSchedule" class="rec-btn sched" type="button" data-mode="予定"><span class="label">予定</span></button>
+      <button id="btnKeyword" class="kw-btn" type="button" data-mode="合言葉" aria-label="合言葉で録音"><span class="label">合言葉</span></button>
+    </div>
+    <!-- 録音中 -->
+    <div id="barRec" class="bar-row" hidden>
+      <button id="btnStop" class="stop-btn" type="button">停止して保存</button>
+      <button id="btnCancel" class="cancel-btn" type="button">キャンセル</button>
+    </div>
+  </div>
+</div>
 
 <script>
 /* PURE-START: 画面に依存しない処理（単体確認用に切り出せるようにしている） */
@@ -1383,27 +1428,34 @@ function formatSummaryText(groups) {
     var li = document.createElement('div');
     li.className = 'memo live';
     li.id = 'liveCard';
-    var meta = document.createElement('div');
-    meta.className = 'meta';
+    // 見出し：「日記を録音中」など。押したボタンの色で出す
+    var head = document.createElement('div');
+    head.className = 'live-head';
+    var cls = (session.mode === '合言葉') ? 'none' : badgeClass(session.mode);
+    var title = document.createElement('span');
+    title.className = 'live-title ' + cls;
+    title.id = 'liveTitle';
     var badge = document.createElement('span');
-    if (session.mode === '合言葉') {
-      badge.className = 'badge none';
-      badge.textContent = '合言葉で分類';
-    } else {
-      badge.className = 'badge ' + badgeClass(session.mode);
-      badge.textContent = session.mode;
-    }
+    badge.className = 'badge ' + cls;
+    badge.textContent = session.mode;
+    title.appendChild(badge);
+    title.appendChild(document.createTextNode(session.mode === '合言葉' ? 'で録音中' : 'を録音中'));
     var dot = document.createElement('span');
     dot.className = 'live-dot';
     dot.textContent = '録音中';
-    meta.appendChild(badge);
-    meta.appendChild(dot);
+    head.appendChild(title);
+    head.appendChild(dot);
     var body = document.createElement('div');
     body.className = 'body';
+    body.id = 'liveBody';
     body.innerHTML = '<span id="liveFinal"></span><span id="liveInterim" class="interim-text"></span>' +
       '<span id="livePh" class="placeholder">話してください…</span>';
-    li.appendChild(meta);
+    var hint = document.createElement('div');
+    hint.className = 'live-hint';
+    hint.textContent = '「録音終わり」と言うか、「停止して保存」を押すと保存します';
+    li.appendChild(head);
     li.appendChild(body);
+    li.appendChild(hint);
     return li;
   }
 
@@ -1413,19 +1465,30 @@ function formatSummaryText(groups) {
     $('liveFinal').textContent = fin;
     $('liveInterim').textContent = session.interim;
     $('livePh').style.display = (fin || session.interim) ? 'none' : '';
+    // 新しい文字が出たら、カードの中を下までスクロールする
+    var b = $('liveBody');
+    b.scrollTop = b.scrollHeight;
+    syncDockSpace();
   }
 
-  // 録音中のカードを保存先ボタンのすぐ下に出す／消す
-  function renderLive(scroll) {
+  // 録音中のカードをバーのすぐ上に出す／消す
+  function renderLive() {
     liveAreaEl.innerHTML = '';
-    if (!session) { liveAreaEl.hidden = true; return; }
-    var card = buildLiveCard();
-    liveAreaEl.appendChild(card);
+    if (!session) { liveAreaEl.hidden = true; syncDockSpace(); return; }
+    liveAreaEl.appendChild(buildLiveCard());
     liveAreaEl.hidden = false;
     updateLiveCard();
-    if (scroll && card.scrollIntoView) {
-      try { card.scrollIntoView({ block: 'nearest' }); } catch (e) { card.scrollIntoView(false); }
-    }
+  }
+
+  // ページ本文の下に、バー（とカード）の高さの分の余白を取る
+  var dockEl = $('dock');
+  function syncDockSpace() {
+    var h = dockEl.offsetHeight;
+    if (h) document.body.style.paddingBottom = (h + 24) + 'px';
+  }
+  window.addEventListener('resize', syncDockSpace);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(syncDockSpace).observe(dockEl); } catch (e) {}
   }
 
   // 一覧には保存済みのメモだけを出す
@@ -1738,11 +1801,20 @@ function formatSummaryText(groups) {
     updateAlarmOptions();
     sel.value = p.time ? '10' : '';  // 初期値：10分前（終日なら通知なし）
     $('schedSheet').hidden = false;
+    setDockBlocked(true);
     return true;
   }
 
+  // 確認画面が出ている間は、下のバーを押せないようにする
+  function setDockBlocked(on) {
+    dockEl.inert = !!on;
+    if (on) dockEl.setAttribute('aria-hidden', 'true'); else dockEl.removeAttribute('aria-hidden');
+  }
+  function sheetOpen() { return !$('schedSheet').hidden; }
+
   function closeScheduleSheet() {
     $('schedSheet').hidden = true;
+    setDockBlocked(false);
     sheetRaw = '';
     clearDraft();
   }
@@ -2177,18 +2249,20 @@ function formatSummaryText(groups) {
       btn.classList.toggle('recording', active);
       // 「声で表示」の聞き取り中も押せなくする
       btn.disabled = !SR || (!!session && !active) || !!voiceRec;
-      // 録音中は押したボタンだけを残し、ほかは隠す
-      btn.hidden = !!session && !active;
+      // 録音中は、バーの4つのボタンと「合言葉」を隠す（代わりに「停止して保存」「キャンセル」を出す）
+      btn.hidden = !!session;
       var label = btn.querySelector('.label');
-      var sub = btn.querySelector('.sub');
       if (active) {
         label.textContent = (mode === '合言葉') ? '合言葉で録音中' : mode + 'を録音中';
-        if (sub) sub.textContent = 'タップで停止';
       } else {
-        label.textContent = (mode === '合言葉') ? '合言葉で録音' : mode;
-        if (sub) sub.textContent = (mode === '合言葉') ? 'タップで停止' : 'タップで録音';
+        label.textContent = mode;
       }
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    $('barIdle').hidden = !!session;
+    $('barRec').hidden = !session;
+    if (!session) $('cancelAsk').hidden = true;
+    syncDockSpace();
     // 録音中は「声で表示」を押せなくする
     updateVoiceButton();
   }
@@ -2349,7 +2423,7 @@ function formatSummaryText(groups) {
     saveDraft();
     updateButtons();
     updateStatus();
-    renderLive(true);
+    renderLive();
   }
 
   // 録音終了と保存
@@ -2388,13 +2462,61 @@ function formatSummaryText(groups) {
 
     updateButtons();
     updateStatus();
-    renderLive(false);
+    renderLive();
     render();
   }
 
+  // キャンセル：録音を止めて、認識された文字を保存せずに捨てる（下書きも残さない。予定は確認画面も出さない）
+  var CANCEL_ASK_LEN = 20;
+  function cancelRecording() {
+    if (!session) return;
+    var s = session;
+    session = null;
+    clearInterval(s.silenceTimer);
+    var r = recognition;
+    recognition = null; // 古いインスタンスのイベントは無視される
+    if (r) micStop(r, '録音');
+    micIdleNow();
+    releaseWakeLock();
+    clearDraft();
+
+    setText('stEndReason', 'キャンセル');
+    setText('stState', '終了');
+    showNotice('録音を破棄しました（保存していません）', true);
+
+    updateButtons();
+    updateStatus();
+    renderLive();
+  }
+
+  $('btnStop').addEventListener('click', function () {
+    if (!session || sheetOpen()) return;
+    finishRecording('ボタン');
+  });
+  $('btnCancel').addEventListener('click', function () {
+    if (!session || sheetOpen()) return;
+    // 20文字以上のときだけ確認する（それより短ければ、すぐ捨てる）
+    var len = Array.from(currentText().replace(/\s/g, '')).length;
+    if (len >= CANCEL_ASK_LEN) {
+      $('cancelAsk').hidden = false;
+      syncDockSpace();
+      return;
+    }
+    cancelRecording();
+  });
+  $('cancelYes').addEventListener('click', function () {
+    $('cancelAsk').hidden = true;
+    cancelRecording();
+  });
+  $('cancelNo').addEventListener('click', function () {
+    // 録音はそのまま続ける
+    $('cancelAsk').hidden = true;
+    syncDockSpace();
+  });
+
   recButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      if (!SR || voiceRec) return;
+      if (!SR || voiceRec || sheetOpen()) return;
       var mode = btn.getAttribute('data-mode');
       if (session) {
         if (session.mode === mode) finishRecording('ボタン');
