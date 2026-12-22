@@ -41,6 +41,14 @@
     -webkit-text-size-adjust: 100%;
   }
   h1 { font-size: 22px; margin: 16px 0 8px; }
+  /* 題名の行（右端に小さな「設定」ボタン） */
+  .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .title-row h1 { min-width: 0; }
+  .settings-btn {
+    flex: 0 0 auto; min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    touch-action: manipulation;
+  }
 
   /* 動作確認パネル */
   details.status {
@@ -231,7 +239,7 @@
 
   /* まとめ */
   details.summary {
-    margin-top: 20px;
+    margin-top: 4px;
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -317,7 +325,16 @@
 
   /* 予定の表示（一覧・週・月） */
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 8px; }
-  .sec-head .sec-title { margin: 0; }
+  .sec-head .sec-title { margin: 0; flex: 1 1 auto; min-width: 0; }
+  /* 見出しの行（タップで開閉） */
+  .sec-toggle {
+    display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px;
+    padding: 0; border: 0; background: none; color: inherit; text-align: left;
+    font: inherit; font-weight: bold; cursor: pointer; touch-action: manipulation;
+  }
+  .sec-toggle .chev { display: inline-block; width: 1em; font-size: 13px; color: var(--sub); transition: transform .15s; }
+  .sec-toggle[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+  #memoBody > .tabs { margin-top: 0; }
   .voice-btn {
     min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 999px;
     border: 1px solid var(--sched); background: var(--card); color: var(--sched);
@@ -406,12 +423,49 @@
   .sheet-box .row { display: flex; gap: 8px; margin-top: 16px; }
   .sheet-box .row button { flex: 1; }
   .sheet-box button.primary { background: var(--sched); border-color: var(--sched); color: #fff; font-weight: bold; }
+  /* 設定の画面 */
+  .set-note { margin: 0 0 4px; font-size: 14px; color: var(--sub); }
+  .set-item { margin-top: 12px; }
+  .set-label { font-size: 16px; font-weight: bold; margin-bottom: 6px; }
+  .seg { display: flex; gap: 8px; }
+  .sheet-box label.seg-opt { flex: 1; margin: 0; position: relative; color: var(--text); font-size: 16px; }
+  .sheet-box .seg-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; }
+  .seg-opt span {
+    display: flex; align-items: center; justify-content: center; min-height: 48px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer;
+  }
+  .seg-opt input:checked + span { background: var(--text); border-color: var(--text); color: #fff; font-weight: bold; }
+  .seg-opt input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
   .sheet-err { color: var(--ng); font-weight: bold; font-size: 15px; margin-top: 10px; min-height: 1em; }
 </style>
 </head>
 <body>
 
-<h1>俺日記</h1>
+<div class="title-row">
+  <h1>俺日記</h1>
+  <button id="btnSettings" class="settings-btn" type="button" aria-haspopup="dialog" aria-controls="settingsSheet">設定</button>
+</div>
+
+<!-- まとめ（保存済みのメモを日付ごとに並べて表示する。開いたときに描く）。ページを開いたときは、いつも閉じている -->
+<details id="sumBox" class="summary">
+  <summary>まとめ（日付ごとに並べる）</summary>
+  <div class="sum-tabs" id="sumTypeTabs">
+    <button class="stab active" data-type="日記" type="button">日記</button>
+    <button class="stab" data-type="アイデア" type="button">アイデア</button>
+    <button class="stab" data-type="小説" type="button">小説</button>
+  </div>
+  <div class="sum-tabs" id="sumRangeTabs">
+    <button class="stab active" data-range="week" type="button">今週</button>
+    <button class="stab" data-range="month" type="button">今月</button>
+    <button class="stab" data-range="all" type="button">すべて</button>
+  </div>
+  <div id="sumCount" class="sum-count"></div>
+  <div id="sumView" class="sum-view" aria-readonly="true"></div>
+  <div class="sum-copy-row">
+    <button id="sumCopy" type="button">コピー</button>
+    <span id="sumCopyMsg" class="sum-copy-msg" role="status"></span>
+  </div>
+</details>
 
 <!-- 通知（保存しました・エラーなど） -->
 <div id="notice" class="notice" role="alert"></div>
@@ -427,10 +481,12 @@
 </div>
 
 <!-- 予定の一覧（メモとは別に保存・表示する） -->
+<!-- 見出しの行をタップすると開閉する（「声で表示」は閉じていても押せる。押すと欄を開く） -->
 <div class="sec-head">
-  <h2 class="sec-title">予定</h2>
+  <h2 class="sec-title"><button id="schedToggle" class="sec-toggle" type="button" aria-expanded="true" aria-controls="schedBody"><span class="chev" aria-hidden="true">▼</span>予定</button></h2>
   <button id="btnVoiceView" class="voice-btn" type="button">声で表示</button>
 </div>
+<div id="schedBody" class="sec-body">
 <nav class="vtabs" aria-label="予定の表示">
   <button class="vtab active" data-view="list" type="button">一覧</button>
   <button class="vtab" data-view="week" type="button">週</button>
@@ -467,6 +523,33 @@
   <div id="monthDayLabel" class="day-head"></div>
   <ul id="monthDayList" class="list"></ul>
 </div>
+</div>
+
+<!-- 設定の画面（保存ボタンを押すまで保存しない。予定の確認画面より下に重なる） -->
+<div id="settingsSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsHead" hidden>
+  <div class="sheet-box">
+    <h2 id="settingsHead">設定</h2>
+    <p class="set-note">ページを開いたときの、最初の状態</p>
+    <div class="set-item" role="radiogroup" aria-labelledby="setMemoLabel">
+      <div id="setMemoLabel" class="set-label">メモ一覧：最初は</div>
+      <div class="seg">
+        <label class="seg-opt"><input type="radio" name="setMemo" value="open"><span>開く</span></label>
+        <label class="seg-opt"><input type="radio" name="setMemo" value="close"><span>閉じる</span></label>
+      </div>
+    </div>
+    <div class="set-item" role="radiogroup" aria-labelledby="setSchedLabel">
+      <div id="setSchedLabel" class="set-label">予定の欄：最初は</div>
+      <div class="seg">
+        <label class="seg-opt"><input type="radio" name="setSched" value="open"><span>開く</span></label>
+        <label class="seg-opt"><input type="radio" name="setSched" value="close"><span>閉じる</span></label>
+      </div>
+    </div>
+    <div class="row">
+      <button id="settingsSave" class="primary" type="button">保存</button>
+      <button id="settingsClose" type="button">閉じる</button>
+    </div>
+  </div>
+</div>
 
 <!-- 予定の確認画面（保存ボタンを押すまで保存しない） -->
 <div id="schedSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="schedHead" hidden>
@@ -488,7 +571,11 @@
   </div>
 </div>
 
-<!-- メモ一覧 -->
+<!-- メモ一覧（見出しの行をタップすると開閉する） -->
+<div class="sec-head">
+  <h2 class="sec-title"><button id="memoToggle" class="sec-toggle" type="button" aria-expanded="true" aria-controls="memoBody"><span class="chev" aria-hidden="true">▼</span>メモ一覧</button></h2>
+</div>
+<div id="memoBody" class="sec-body">
 <nav class="tabs" role="tablist">
   <button class="tab active" data-filter="all" type="button">すべて</button>
   <button class="tab" data-filter="日記" type="button">日記</button>
@@ -497,33 +584,13 @@
   <button class="tab" data-filter="未分類" type="button">未分類</button>
 </nav>
 <ul id="list" class="list"></ul>
-
-<!-- まとめ（保存済みのメモを日付ごとに並べて表示する。開いたときに描く） -->
-<details id="sumBox" class="summary">
-  <summary>まとめ（日付ごとに並べる）</summary>
-  <div class="sum-tabs" id="sumTypeTabs">
-    <button class="stab active" data-type="日記" type="button">日記</button>
-    <button class="stab" data-type="アイデア" type="button">アイデア</button>
-    <button class="stab" data-type="小説" type="button">小説</button>
-  </div>
-  <div class="sum-tabs" id="sumRangeTabs">
-    <button class="stab active" data-range="week" type="button">今週</button>
-    <button class="stab" data-range="month" type="button">今月</button>
-    <button class="stab" data-range="all" type="button">すべて</button>
-  </div>
-  <div id="sumCount" class="sum-count"></div>
-  <div id="sumView" class="sum-view" aria-readonly="true"></div>
-  <div class="sum-copy-row">
-    <button id="sumCopy" type="button">コピー</button>
-    <span id="sumCopyMsg" class="sum-copy-msg" role="status"></span>
-  </div>
-</details>
+</div>
 
 <!-- 動作確認パネル -->
 <details class="status">
   <summary>動作確認（検証用）</summary>
   <dl>
-    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.8.0（2026-12-18）</dd>
+    <dt>バージョン</dt><dd id="stVersion">俺日記 v0.8.1（2026-12-22）</dd>
     <dt>音声認識に対応</dt><dd id="stSupport">-</dd>
     <dt>録音の状態</dt><dd id="stRec">待機中</dd>
     <dt>認識エンジン</dt><dd id="stState">待機中</dd>
@@ -538,7 +605,7 @@
     <dt>ブラウザ情報</dt><dd id="stUA" class="ua">-</dd>
   </dl>
 </details>
-<div class="version">俺日記 v0.8.0（2026-12-18）</div>
+<div class="version">俺日記 v0.8.1（2026-12-22）</div>
 
 <!-- 下のバー（画面の下に常駐。録音ボタンと、録音中の文字のカード） -->
 <div id="dock" class="dock">
@@ -1050,6 +1117,18 @@ function formatSummaryText(groups) {
     });
     return lines.join('\n');
   }).join('\n\n');
+}
+
+// 設定（voiceSettings）を読む。無い・壊れているときは、どちらも「開く」（例外は出さない）
+function parseSettings(str) {
+  var s = { memoOpen: true, schedOpen: true };
+  if (typeof str !== 'string' || !str) return s;
+  var o;
+  try { o = JSON.parse(str); } catch (e) { return s; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return s;
+  if (typeof o.memoOpen === 'boolean') s.memoOpen = o.memoOpen;
+  if (typeof o.schedOpen === 'boolean') s.schedOpen = o.schedOpen;
+  return s;
 }
 /* PURE-END */
 
@@ -1814,10 +1893,73 @@ function formatSummaryText(groups) {
 
   function closeScheduleSheet() {
     $('schedSheet').hidden = true;
-    setDockBlocked(false);
+    setDockBlocked(settingsOpen());
     sheetRaw = '';
     clearDraft();
   }
+
+  // ---------- 欄の開閉と、設定の画面 ----------
+  // 開閉は、ページを開いている間だけ。読み込み直したら、設定で選んだ最初の状態に戻る
+  var SETTINGS_KEY = 'voiceSettings';
+  var SECTIONS = { memo: ['memoToggle', 'memoBody'], sched: ['schedToggle', 'schedBody'] };
+
+  function setSectionOpen(name, open) {
+    var t = $(SECTIONS[name][0]);
+    t.setAttribute('aria-expanded', open ? 'true' : 'false');
+    $(SECTIONS[name][1]).hidden = !open;
+  }
+  function sectionIsOpen(name) { return $(SECTIONS[name][0]).getAttribute('aria-expanded') === 'true'; }
+  Object.keys(SECTIONS).forEach(function (name) {
+    $(SECTIONS[name][0]).addEventListener('click', function () {
+      setSectionOpen(name, !sectionIsOpen(name));
+    });
+  });
+
+  function loadSettings() {
+    var str = null;
+    try { str = localStorage.getItem(SETTINGS_KEY); } catch (e) {}
+    return parseSettings(str);
+  }
+  function applySettings(st) {
+    setSectionOpen('memo', st.memoOpen);
+    setSectionOpen('sched', st.schedOpen);
+  }
+  applySettings(loadSettings());
+
+  function settingsOpen() { return !$('settingsSheet').hidden; }
+  function setRadio(name, open) {
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="' + name + '"]'), function (r) {
+      r.checked = (r.value === 'open') === !!open;
+    });
+  }
+  function radioOpen(name) {
+    var r = document.querySelector('input[name="' + name + '"]:checked');
+    return !r || r.value === 'open';
+  }
+  function openSettings() {
+    var st = loadSettings();
+    setRadio('setMemo', st.memoOpen);
+    setRadio('setSched', st.schedOpen);
+    $('settingsSheet').hidden = false;
+    setDockBlocked(true);
+  }
+  function closeSettings() {
+    $('settingsSheet').hidden = true;
+    setDockBlocked(sheetOpen());
+    $('btnSettings').focus();
+  }
+  $('btnSettings').addEventListener('click', openSettings);
+  $('settingsClose').addEventListener('click', closeSettings);
+  $('settingsSave').addEventListener('click', function () {
+    var st = { memoOpen: radioOpen('setMemo'), schedOpen: radioOpen('setSched') };
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(st));
+    } catch (e) {
+      showNotice('設定を保存できませんでした');
+    }
+    applySettings(st);
+    closeSettings();
+  });
 
   $('schedTime').addEventListener('input', updateAlarmOptions);
   $('schedTime').addEventListener('change', updateAlarmOptions);
@@ -2213,6 +2355,8 @@ function formatSummaryText(groups) {
 
   $('btnVoiceView').addEventListener('click', function () {
     if (!SR || session) return;
+    // 予定の欄が閉じていたら開く（結果が見えるように）
+    if (!sectionIsOpen('sched')) setSectionOpen('sched', true);
     if (voiceRec) { finishVoiceView(null, '中止しました'); return; }
     if (micBusy('voice', function (t) { if (t) voiceMsg(t, true); else if ($('voiceViewMsg').textContent === MIC_BUSY_TEXT) voiceMsg(''); })) return;
     micPrepare(function () {
